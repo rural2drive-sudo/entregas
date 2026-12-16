@@ -150,6 +150,7 @@
       <div class="tarjeta">
         <h2>Trabajos de alumnos</h2>
         <div class="fila">
+          <label id="ftPeriodoBox">Período<select id="ftPeriodo"></select></label>
           <label>Sede<select id="ftSede"></select></label>
           <label>Entrega<select id="ftEntrega"></select></label>
           <label>Año<select id="ftAnio"></select></label>
@@ -274,6 +275,17 @@ function opciones(sel, lista, conTodos, textoTodos) {
       ? '<option value="' + esc(o.v) + '">' + esc(o.t) + '</option>'
       : '<option value="' + esc(o) + '">' + esc(o) + '</option>').join('');
 }
+// Cada sede pertenece a un período (Común o Especial). Los dos usan las mismas consignas, con fechas distintas.
+function periodosPropios() { return ['Común', 'Especial'].filter(p => D.sedes.some(s => D.periodos[s] === p)); }
+function sedeConPeriodo(s) { return { v: s, t: s + (D.periodos[s] === 'Especial' ? ' (Período Especial)' : '') }; }
+function listaEntregas(periodo) {
+  const l = D.entregas.filter(e => !periodo || e.periodo === periodo);
+  const varios = !periodo && periodosPropios().length > 1;
+  return l.filter((e, i) => l.findIndex(x => x.numero === e.numero) === i).map(e => {
+    const fechas = l.filter(x => x.numero === e.numero && x.limite).map(x => (varios ? x.periodo + ' ' : '') + 'hasta ' + x.limite);
+    return { v: e.numero, t: e.titulo + (fechas.length ? ' (' + fechas.join(' · ') + ')' : '') };
+  });
+}
 function materiasDe(anio) { return D.materias.filter(m => !anio || m.anio === anio).map(m => m.materia).filter((x, i, a) => a.indexOf(x) === i); }
 function enlazarAnioMateria(selAnio, selMateria, conTodos) {
   const actualizar = () => opciones(selMateria, materiasDe($(selAnio).value), conTodos, 'Todas');
@@ -316,7 +328,7 @@ async function entrar() {
   $('quien').textContent = (D.perfil.nombre || D.perfil.email) + ' · ' + NOMBRE_ROL[D.perfil.rol] +
     (D.perfil.sedes.length ? ' · ' + D.perfil.sedes.join(', ') : '');
 
-  const entregas = D.entregas.map(e => ({ v: e.numero, t: e.titulo + (e.limite ? ' (hasta ' + e.limite + ')' : '') }));
+  const entregas = listaEntregas();
   const anios = D.anios;
 
   // pestañas
@@ -335,9 +347,23 @@ async function entrar() {
 
   // trabajos
   $('subirTrabajo').classList.toggle('oculto', !D.puede.subirTrabajo);
-  opciones('tSede', D.sedes); opciones('tEntrega', entregas); opciones('tAnio', anios);
+  opciones('tSede', D.sedes.map(sedeConPeriodo)); opciones('tAnio', anios);
+  $('tSede').onchange = () => {
+    const antes = $('tEntrega').value, lista = listaEntregas(D.periodos[$('tSede').value]);
+    opciones('tEntrega', lista);
+    if (lista.some(e => e.v === antes)) $('tEntrega').value = antes;
+  };
+  $('tSede').onchange();
   enlazarAnioMateria('tAnio', 'tMateria', false);
-  opciones('ftSede', D.sedes, true, 'Todas'); opciones('ftEntrega', entregas, true, 'Todas'); opciones('ftAnio', anios, true);
+  const periodos = periodosPropios();
+  $('ftPeriodoBox').classList.toggle('oculto', periodos.length < 2);
+  opciones('ftPeriodo', periodos, true); opciones('ftAnio', anios, true);
+  $('ftPeriodo').onchange = () => {
+    const p = $('ftPeriodo').value;
+    opciones('ftSede', D.sedes.filter(s => !p || D.periodos[s] === p), true, 'Todas');
+    opciones('ftEntrega', listaEntregas(p), true, 'Todas');
+  };
+  $('ftPeriodo').onchange();
   enlazarAnioMateria('ftAnio', 'ftMateria', true);
   $('ftCorreccion').value = ''; cerrarCorreccion();
 
@@ -399,12 +425,12 @@ async function cargarTrabajos() {
   limpiarAviso('avListaT');
   $('listaTrabajos').innerHTML = '<div class="cargando">Cargando…</div>';
   try {
-    const l = await api('listarTrabajos', token, { sede: $('ftSede').value, entrega: $('ftEntrega').value, anio: $('ftAnio').value, materia: $('ftMateria').value, correccion: $('ftCorreccion').value });
+    const l = await api('listarTrabajos', token, { sede: $('ftSede').value, entrega: $('ftEntrega').value, anio: $('ftAnio').value, materia: $('ftMateria').value, correccion: $('ftCorreccion').value, periodo: $('ftPeriodo').value });
     TRAB = l;
     const faltan = l.filter(t => !t.corregido).length;
     $('listaTrabajos').innerHTML = l.length ? '<div class="cargando">' + l.length + (l.length === 1 ? ' trabajo' : ' trabajos') + ' · ' + faltan + ' sin corregir</div>' +
       '<table><tr><th>Fecha</th><th>Sede</th><th>Entrega</th><th>Año</th><th>Materia</th><th>Alumno/a</th><th>Estado</th><th>Corrección</th><th>Subió</th><th></th></tr>' +
-      l.map(t => '<tr><td>' + esc(t.fecha) + '</td><td>' + esc(t.sede) + '</td><td class="centro">' + esc(t.entrega) + '</td><td>' + esc(t.anio) +
+      l.map(t => '<tr><td>' + esc(t.fecha) + '</td><td>' + esc(t.sede) + (t.periodo === 'Especial' ? '<div class="leyenda" style="margin-top:2px">Período Especial</div>' : '') + '</td><td class="centro">' + esc(t.entrega) + '</td><td>' + esc(t.anio) +
         '</td><td>' + esc(t.materia) + '</td><td>' + esc(t.alumno) + '</td><td class="' + (t.estado === 'Tarde' ? 'tarde' : t.estado === 'A tiempo' ? 'ok' : '') + '">' + esc(t.estado) +
         '</td><td>' + celdaCorreccion(t) + '</td><td>' + esc(t.email) + '</td><td style="white-space:nowrap"><button class="btn chico" onclick="bajar(\'Trabajos\',\'' + esc(t.id) + '\',this)">Descargar</button> ' +
         (t.corregible ? '<button class="btn sec chico" onclick="abrirCorreccion(\'' + esc(t.id) + '\')">' + (t.corregido ? 'Cambiar nota' : 'Corregir') + '</button> ' : '') +
@@ -473,7 +499,7 @@ async function cargarTablero() {
     $('tabConsignas').innerHTML = t.consignas.length ? '<table>' + enc + t.consignas.map(f => '<tr><td>' + esc(f.fila) + '</td>' +
       f.celdas.map(c => c ? '<td class="centro ok">✓</td>' : '<td class="centro vacio">—</td>').join('') + '</tr>').join('') + '</table>'
       : '<div class="cargando">No hay materias asignadas.</div>';
-    $('tabTrabajos').innerHTML = t.trabajos.length ? '<table>' + enc + t.trabajos.map(f => '<tr><td>' + esc(f.fila) + '</td>' +
+    $('tabTrabajos').innerHTML = t.trabajos.length ? '<table>' + enc + t.trabajos.map(f => '<tr><td>' + esc(f.fila) + (f.periodo === 'Especial' ? ' <span class="leyenda">(Período Especial)</span>' : '') + '</td>' +
       f.celdas.map(c => c.total ? '<td class="centro">' + c.total + (c.tarde ? ' <span class="tarde">(' + c.tarde + ')</span>' : '') + '</td>' : '<td class="centro vacio">—</td>').join('') + '</tr>').join('') + '</table>'
       : '<div class="cargando">No hay sedes para mostrar.</div>';
   } catch (e) { $('tabConsignas').innerHTML = '<div class="aviso error">' + esc(e.message) + '</div>'; $('tabTrabajos').innerHTML = ''; }

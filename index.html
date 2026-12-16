@@ -87,7 +87,7 @@
     <!-- CONSIGNAS -->
     <section id="t-consignas" class="tab oculto">
       <div class="tarjeta" id="subirConsigna">
-        <h2>Subir consigna</h2>
+        <h2>Subir entrega</h2>
         <div class="fila">
           <label>Tipo<select id="cTipo"></select></label>
           <label>Entrega<select id="cEntrega"></select></label>
@@ -102,7 +102,7 @@
         <div id="avConsigna" class="aviso"></div>
       </div>
       <div class="tarjeta">
-        <h2>Consignas</h2>
+        <h2>Entregas</h2>
         <div class="fila">
           <label>Entrega<select id="fcEntrega"></select></label>
           <label>Año<select id="fcAnio"></select></label>
@@ -166,9 +166,9 @@
     <!-- TABLERO -->
     <section id="t-tablero" class="tab oculto">
       <div class="tarjeta">
-        <h2>Consignas subidas por materia y entrega</h2>
+        <h2>Entregas subidas por materia</h2>
         <div class="tabla" id="tabConsignas"></div>
-        <div class="leyenda"><span class="ok">✓</span> consigna subida · <span class="vacio">—</span> falta</div>
+        <div class="leyenda"><span class="ok">✓</span> entrega subida · <span class="vacio">—</span> falta</div>
       </div>
       <div class="tarjeta">
         <h2>Trabajos recibidos por sede y entrega</h2>
@@ -332,7 +332,7 @@ async function entrar() {
   const anios = D.anios;
 
   // pestañas
-  const tabs = [['consignas', 'Consignas'], ['trabajos', 'Trabajos de alumnos'], ['tablero', 'Tablero']];
+  const tabs = [['consignas', 'Entregas'], ['trabajos', 'Trabajos de alumnos'], ['tablero', 'Tablero']];
   if (D.puede.administrar) tabs.push(['admin', 'Administración']);
   tabs.push(['clave', 'Mi clave']);
   $('nav').innerHTML = tabs.map(t => '<button data-t="' + t[0] + '">' + t[1] + '</button>').join('');
@@ -388,7 +388,7 @@ async function subirConsigna() {
     await api('subirConsigna', token, { tipo: $('cTipo').value, entrega: $('cEntrega').value, anio: $('cAnio').value,
       materia: $('cMateria').value, obs: $('cObs').value, archivo });
     $('cArchivo').value = ''; $('cObs').value = '';
-    aviso('avConsigna', 'Consigna subida correctamente.', 'exito');
+    aviso('avConsigna', 'Entrega subida correctamente.', 'exito');
     cargarConsignas();
   } catch (e) { aviso('avConsigna', e.message); }
   $('bConsigna').disabled = false;
@@ -403,7 +403,7 @@ async function cargarConsignas() {
         '</td><td>' + esc(c.materia) + '</td><td>' + esc(c.archivo) + '</td><td>' + esc(c.obs) + '</td><td>' + esc(c.email) + '</td><td style="white-space:nowrap">' +
         '<button class="btn chico" onclick="bajar(\'Consignas\',\'' + esc(c.id) + '\',this)">Descargar</button> ' +
         (c.borrable ? '<button class="btn chico peligro" onclick="borrar(\'Consignas\',\'' + esc(c.id) + '\')">Eliminar</button>' : '') + '</td></tr>').join('') + '</table>'
-      : '<div class="cargando">No hay consignas para mostrar.</div>';
+      : '<div class="cargando">No hay entregas para mostrar.</div>';
   } catch (e) { $('listaConsignas').innerHTML = ''; aviso('avListaC', e.message); }
 }
 

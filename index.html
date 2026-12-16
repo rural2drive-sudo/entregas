@@ -132,6 +132,21 @@
         </div>
         <div id="avTrabajo" class="aviso"></div>
       </div>
+      <div class="tarjeta oculto" id="corregirTrabajo">
+        <h2>Corregir trabajo</h2>
+        <div id="kQuien" style="margin-bottom:10px"></div>
+        <div class="fila">
+          <label style="max-width:160px">Nota<input id="kNota" maxlength="20"></label>
+          <label style="flex:3">Comentario para el alumno (opcional)<textarea id="kComentario" maxlength="1000" rows="2"></textarea></label>
+        </div>
+        <div class="fila" style="margin-top:10px">
+          <label style="flex:2">Archivo corregido (opcional)<input id="kArchivo" type="file"></label>
+          <button class="btn" id="bCorregir" onclick="guardarCorreccion()">Guardar corrección</button>
+          <button class="btn sec" onclick="cerrarCorreccion()">Cancelar</button>
+        </div>
+        <div class="leyenda" id="kYaTiene"></div>
+        <div id="avCorregir" class="aviso"></div>
+      </div>
       <div class="tarjeta">
         <h2>Trabajos de alumnos</h2>
         <div class="fila">
@@ -139,6 +154,7 @@
           <label>Entrega<select id="ftEntrega"></select></label>
           <label>Año<select id="ftAnio"></select></label>
           <label>Materia<select id="ftMateria"></select></label>
+          <label>Corrección<select id="ftCorreccion"><option value="">Todos</option><option value="pendiente">Sin corregir</option><option value="corregido">Corregidos</option></select></label>
           <button class="btn sec" onclick="cargarTrabajos()">Buscar</button>
         </div>
         <div id="avListaT" class="aviso"></div>
@@ -219,7 +235,7 @@
 </div>
 
 <script>
-let token = null, D = null, ADM = null;
+let token = null, D = null, ADM = null, TRAB = [], CORR = null;
 const MAX_MB = 25;
 const NOMBRE_ROL = { ADMINISTRADOR:'Administrador', DIRECTIVO:'Directivo', DISCIPLINAR:'Profesor disciplinar', COORDINADOR:'Coordinador de sede', AREAL:'Docente areal' };
 
@@ -324,6 +340,7 @@ async function entrar() {
   enlazarAnioMateria('tAnio', 'tMateria', false);
   opciones('ftSede', D.sedes, true, 'Todas'); opciones('ftEntrega', entregas, true, 'Todas'); opciones('ftAnio', anios, true);
   enlazarAnioMateria('ftAnio', 'ftMateria', true);
+  $('ftCorreccion').value = ''; cerrarCorreccion();
 
   abrir('consignas');
 }
@@ -383,14 +400,51 @@ async function cargarTrabajos() {
   limpiarAviso('avListaT');
   $('listaTrabajos').innerHTML = '<div class="cargando">Cargando…</div>';
   try {
-    const l = await api('listarTrabajos', token, { sede: $('ftSede').value, entrega: $('ftEntrega').value, anio: $('ftAnio').value, materia: $('ftMateria').value });
-    $('listaTrabajos').innerHTML = l.length ? '<table><tr><th>Fecha</th><th>Sede</th><th>Entrega</th><th>Año</th><th>Materia</th><th>Alumno/a</th><th>Estado</th><th>Subió</th><th></th></tr>' +
+    const l = await api('listarTrabajos', token, { sede: $('ftSede').value, entrega: $('ftEntrega').value, anio: $('ftAnio').value, materia: $('ftMateria').value, correccion: $('ftCorreccion').value });
+    TRAB = l;
+    const faltan = l.filter(t => !t.corregido).length;
+    $('listaTrabajos').innerHTML = l.length ? '<div class="cargando">' + l.length + (l.length === 1 ? ' trabajo' : ' trabajos') + ' · ' + faltan + ' sin corregir</div>' +
+      '<table><tr><th>Fecha</th><th>Sede</th><th>Entrega</th><th>Año</th><th>Materia</th><th>Alumno/a</th><th>Estado</th><th>Corrección</th><th>Subió</th><th></th></tr>' +
       l.map(t => '<tr><td>' + esc(t.fecha) + '</td><td>' + esc(t.sede) + '</td><td class="centro">' + esc(t.entrega) + '</td><td>' + esc(t.anio) +
         '</td><td>' + esc(t.materia) + '</td><td>' + esc(t.alumno) + '</td><td class="' + (t.estado === 'Tarde' ? 'tarde' : t.estado === 'A tiempo' ? 'ok' : '') + '">' + esc(t.estado) +
-        '</td><td>' + esc(t.email) + '</td><td style="white-space:nowrap"><button class="btn chico" onclick="bajar(\'Trabajos\',\'' + esc(t.id) + '\',this)">Descargar</button> ' +
+        '</td><td>' + celdaCorreccion(t) + '</td><td>' + esc(t.email) + '</td><td style="white-space:nowrap"><button class="btn chico" onclick="bajar(\'Trabajos\',\'' + esc(t.id) + '\',this)">Descargar</button> ' +
+        (t.corregible ? '<button class="btn sec chico" onclick="abrirCorreccion(\'' + esc(t.id) + '\')">' + (t.corregido ? 'Cambiar nota' : 'Corregir') + '</button> ' : '') +
         (t.borrable ? '<button class="btn chico peligro" onclick="borrar(\'Trabajos\',\'' + esc(t.id) + '\')">Eliminar</button>' : '') + '</td></tr>').join('') + '</table>'
       : '<div class="cargando">No hay trabajos para mostrar.</div>';
   } catch (e) { $('listaTrabajos').innerHTML = ''; aviso('avListaT', e.message); }
+}
+
+// ---------- corrección
+function celdaCorreccion(t) {
+  if (!t.corregido) return '<span class="vacio">Sin corregir</span>';
+  return '<div class="ok">' + (t.nota ? 'Nota: ' + esc(t.nota) : 'Corregido') + '</div>' +
+    (t.comentario ? '<div style="white-space:pre-wrap;min-width:160px">' + esc(t.comentario) + '</div>' : '') +
+    '<div class="leyenda" style="margin-top:2px">' + esc(t.corregido) + '</div>' +
+    (t.archivoCorr ? '<button class="btn sec chico" onclick="bajar(\'Correcciones\',\'' + esc(t.id) + '\',this)">Bajar corregido</button>' : '');
+}
+function abrirCorreccion(id) {
+  const t = TRAB.find(x => x.id === id);
+  if (!t) return;
+  CORR = id; limpiarAviso('avCorregir');
+  $('kQuien').textContent = t.alumno + ' · ' + t.anio + ' ' + t.materia + ' · Entrega ' + t.entrega + ' · ' + t.sede;
+  $('kNota').value = t.nota; $('kComentario').value = t.comentario; $('kArchivo').value = '';
+  $('kYaTiene').textContent = t.archivoCorr ? 'Ya tiene archivo corregido. Si elegís otro, lo reemplaza.' : '';
+  $('corregirTrabajo').classList.remove('oculto');
+  $('corregirTrabajo').scrollIntoView({ block: 'center' }); $('kNota').focus();
+}
+function cerrarCorreccion() { CORR = null; $('corregirTrabajo').classList.add('oculto'); }
+async function guardarCorreccion() {
+  const id = CORR;
+  limpiarAviso('avCorregir'); $('bCorregir').disabled = true;
+  try {
+    const archivo = $('kArchivo').files[0] ? await leerArchivo('kArchivo') : null;
+    aviso('avCorregir', 'Guardando…', 'exito');
+    await api('corregirTrabajo', token, id, { nota: $('kNota').value, comentario: $('kComentario').value, archivo });
+    if (CORR === id) cerrarCorreccion();
+    await cargarTrabajos();
+    aviso('avListaT', 'Corrección guardada.', 'exito');
+  } catch (e) { aviso('avCorregir', e.message); }
+  $('bCorregir').disabled = false;
 }
 
 // ---------- descargar / eliminar

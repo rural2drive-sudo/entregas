@@ -1,0 +1,510 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Entregas Rural N°2 - 2027</title>
+<style>
+  :root { --azul:#1f4e79; --azul2:#2e75b6; --fondo:#f3f6fa; --borde:#d6dee8; --ok:#1e7b34; --tarde:#b3261e; --gris:#5f6b7a; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, "Segoe UI", Roboto, Arial, sans-serif; background:var(--fondo); color:#1b2430; font-size:15px; }
+  header { background:var(--azul); color:#fff; padding:10px 18px; display:flex; flex-wrap:wrap; gap:10px; align-items:center; justify-content:space-between; border-bottom:5px solid; border-image:linear-gradient(90deg, #c2185b, #7cb342, #2e75b6) 1; }
+  header .marca { display:flex; align-items:center; gap:12px; }
+  header .marca img { width:46px; height:46px; border-radius:50%; background:#fff; padding:2px; }
+  header h1 { font-size:17px; margin:0; }
+  .logoLogin { display:block; width:150px; height:150px; margin:0 auto 14px; }
+  #login h1, #login p { text-align:center; }
+  .lema { text-align:center; font-size:12px; font-weight:700; letter-spacing:.06em; margin-top:16px; }
+  .lema span:nth-child(1) { color:#1f4e79; } .lema span:nth-child(2) { color:#5c9a2c; } .lema span:nth-child(3) { color:#c2185b; }
+  header .quien { font-size:13px; opacity:.9; }
+  nav { display:flex; gap:4px; padding:8px 12px 0; background:#fff; border-bottom:1px solid var(--borde); overflow-x:auto; }
+  nav button { border:0; background:none; padding:10px 14px; cursor:pointer; font-size:14px; color:var(--gris); border-bottom:3px solid transparent; white-space:nowrap; }
+  nav button.activo { color:var(--azul); border-bottom-color:var(--azul); font-weight:600; }
+  main { padding:16px; max-width:1200px; margin:0 auto; }
+  .tarjeta { background:#fff; border:1px solid var(--borde); border-radius:10px; padding:16px; margin-bottom:16px; }
+  .tarjeta h2 { font-size:16px; margin:0 0 12px; color:var(--azul); }
+  .fila { display:flex; flex-wrap:wrap; gap:10px; align-items:flex-end; }
+  label { display:flex; flex-direction:column; font-size:12px; color:var(--gris); gap:4px; min-width:140px; flex:1; }
+  input, select, textarea { font:inherit; padding:8px; border:1px solid var(--borde); border-radius:6px; background:#fff; color:#1b2430; }
+  button.btn { background:var(--azul2); color:#fff; border:0; border-radius:6px; padding:9px 16px; cursor:pointer; font-size:14px; }
+  button.btn:hover { background:var(--azul); }
+  button.btn:disabled { opacity:.5; cursor:wait; }
+  button.sec { background:#fff; color:var(--azul2); border:1px solid var(--azul2); }
+  button.chico { padding:4px 10px; font-size:13px; }
+  button.peligro { background:#fff; color:var(--tarde); border:1px solid var(--tarde); }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th, td { text-align:left; padding:7px 8px; border-bottom:1px solid var(--borde); vertical-align:top; }
+  th { background:#eef3f9; color:var(--azul); position:sticky; top:0; }
+  .tabla { overflow:auto; max-height:520px; }
+  .centro { text-align:center; }
+  .ok { color:var(--ok); font-weight:600; }
+  .tarde { color:var(--tarde); font-weight:600; }
+  .vacio { color:#aab4c0; }
+  .aviso { padding:10px 12px; border-radius:6px; margin:10px 0 0; font-size:14px; display:none; }
+  .aviso.error { display:block; background:#fdecea; color:var(--tarde); }
+  .aviso.exito { display:block; background:#e8f5ec; color:var(--ok); }
+  #login { max-width:380px; margin:8vh auto; }
+  #login .tarjeta { padding:26px; }
+  #login h1 { color:var(--azul); font-size:20px; margin:0 0 4px; }
+  #login p { color:var(--gris); margin:0 0 18px; font-size:14px; }
+  #login label { margin-bottom:12px; }
+  .oculto { display:none !important; }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; }
+  .chips label { flex-direction:row; align-items:center; min-width:auto; flex:none; font-size:13px; color:#1b2430; background:#eef3f9; padding:4px 8px; border-radius:14px; }
+  .cargando { color:var(--gris); font-size:13px; padding:8px 0; }
+  .leyenda { font-size:12px; color:var(--gris); margin-top:8px; }
+</style>
+</head>
+<body>
+
+<!-- ============ INGRESO ============ -->
+<div id="login">
+  <div class="tarjeta">
+    <img id="logo" class="logoLogin" alt="Escuela Secundaria Rural N°2" src="data:image/webp;base64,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">
+    <h1>Sistema de Entregas</h1>
+    <p>Esc. Secundaria Rural N°2 E.V. · Ciclo 2027</p>
+    <form id="formLogin">
+      <label>Email<input id="lEmail" type="email" autocomplete="username" required></label>
+      <label>Clave<input id="lClave" type="password" autocomplete="current-password" required></label>
+      <button class="btn" style="width:100%" id="bLogin">Ingresar</button>
+      <div id="avLogin" class="aviso"></div>
+    </form>
+    <p class="leyenda">¿No tenés clave o la olvidaste? Pedísela al administrador del sistema.</p>
+    <div class="lema"><span>EDUCAR</span> · <span>INTEGRAR</span> · <span>TRANSFORMAR</span></div>
+  </div>
+</div>
+
+<!-- ============ APLICACIÓN ============ -->
+<div id="app" class="oculto">
+  <header>
+    <div class="marca"><img id="logoMini" alt=""><div><h1>Entregas Rural N°2 · 2027</h1><div class="quien" id="quien"></div></div></div>
+    <button class="btn sec chico" onclick="salir()">Salir</button>
+  </header>
+  <nav id="nav"></nav>
+  <main>
+
+    <!-- CONSIGNAS -->
+    <section id="t-consignas" class="tab oculto">
+      <div class="tarjeta" id="subirConsigna">
+        <h2>Subir consigna</h2>
+        <div class="fila">
+          <label>Tipo<select id="cTipo"></select></label>
+          <label>Entrega<select id="cEntrega"></select></label>
+          <label>Año<select id="cAnio"></select></label>
+          <label>Materia<select id="cMateria"></select></label>
+        </div>
+        <div class="fila" style="margin-top:10px">
+          <label style="flex:2">Observaciones (opcional)<input id="cObs" maxlength="500"></label>
+          <label style="flex:2">Archivo<input id="cArchivo" type="file"></label>
+          <button class="btn" id="bConsigna" onclick="subirConsigna()">Subir</button>
+        </div>
+        <div id="avConsigna" class="aviso"></div>
+      </div>
+      <div class="tarjeta">
+        <h2>Consignas</h2>
+        <div class="fila">
+          <label>Entrega<select id="fcEntrega"></select></label>
+          <label>Año<select id="fcAnio"></select></label>
+          <label>Materia<select id="fcMateria"></select></label>
+          <label>Tipo<select id="fcTipo"></select></label>
+          <button class="btn sec" onclick="cargarConsignas()">Buscar</button>
+        </div>
+        <div id="avListaC" class="aviso"></div>
+        <div class="tabla" id="listaConsignas"></div>
+      </div>
+    </section>
+
+    <!-- TRABAJOS -->
+    <section id="t-trabajos" class="tab oculto">
+      <div class="tarjeta" id="subirTrabajo">
+        <h2>Subir trabajo de alumno</h2>
+        <div class="fila">
+          <label>Sede<select id="tSede"></select></label>
+          <label>Entrega<select id="tEntrega"></select></label>
+          <label>Año<select id="tAnio"></select></label>
+          <label>Materia<select id="tMateria"></select></label>
+        </div>
+        <div class="fila" style="margin-top:10px">
+          <label style="flex:2">Alumno/a (apellido y nombre)<input id="tAlumno" maxlength="80"></label>
+          <label style="flex:2">Archivo<input id="tArchivo" type="file"></label>
+          <button class="btn" id="bTrabajo" onclick="subirTrabajo()">Subir</button>
+        </div>
+        <div id="avTrabajo" class="aviso"></div>
+      </div>
+      <div class="tarjeta">
+        <h2>Trabajos de alumnos</h2>
+        <div class="fila">
+          <label>Sede<select id="ftSede"></select></label>
+          <label>Entrega<select id="ftEntrega"></select></label>
+          <label>Año<select id="ftAnio"></select></label>
+          <label>Materia<select id="ftMateria"></select></label>
+          <button class="btn sec" onclick="cargarTrabajos()">Buscar</button>
+        </div>
+        <div id="avListaT" class="aviso"></div>
+        <div class="tabla" id="listaTrabajos"></div>
+      </div>
+    </section>
+
+    <!-- TABLERO -->
+    <section id="t-tablero" class="tab oculto">
+      <div class="tarjeta">
+        <h2>Consignas subidas por materia y entrega</h2>
+        <div class="tabla" id="tabConsignas"></div>
+        <div class="leyenda"><span class="ok">✓</span> consigna subida · <span class="vacio">—</span> falta</div>
+      </div>
+      <div class="tarjeta">
+        <h2>Trabajos recibidos por sede y entrega</h2>
+        <div class="tabla" id="tabTrabajos"></div>
+        <div class="leyenda">Cantidad de trabajos subidos. Entre paréntesis y en rojo, los entregados fuera de fecha.</div>
+      </div>
+    </section>
+
+    <!-- ADMINISTRACIÓN -->
+    <section id="t-admin" class="tab oculto">
+      <div class="tarjeta">
+        <h2>Usuario nuevo o modificar usuario</h2>
+        <div class="fila">
+          <label>Email<input id="uEmail" type="email"></label>
+          <label>Nombre y apellido<input id="uNombre"></label>
+          <label>Rol<select id="uRol" onchange="mostrarSedesUsuario()"></select></label>
+          <label>Clave (vacía = no cambiar)<input id="uClave" type="text" autocomplete="off"></label>
+        </div>
+        <div id="uSedesBox" style="margin-top:10px">
+          <div class="leyenda" id="uSedesAyuda"></div>
+          <div class="chips" id="uSedes"></div>
+        </div>
+        <div class="fila" style="margin-top:10px">
+          <label style="flex:none;flex-direction:row;align-items:center;gap:6px"><input id="uActivo" type="checkbox" checked> Activo</label>
+          <button class="btn" id="bUsuario" onclick="guardarUsuario()">Guardar usuario</button>
+          <button class="btn sec" onclick="limpiarUsuario()">Limpiar</button>
+        </div>
+        <div id="avUsuario" class="aviso"></div>
+      </div>
+      <div class="tarjeta">
+        <h2>Materias de cada profesor disciplinar</h2>
+        <div class="fila">
+          <label>Profesor<select id="aEmail"></select></label>
+          <label>Año<select id="aAnio"></select></label>
+          <label>Materia<select id="aMateria"></select></label>
+          <button class="btn" onclick="asignar()">Asignar</button>
+        </div>
+        <div id="avAsig" class="aviso"></div>
+        <div class="tabla" id="listaAsig" style="margin-top:10px"></div>
+      </div>
+      <div class="tarjeta">
+        <h2>Usuarios</h2>
+        <div class="tabla" id="listaUsuarios"></div>
+      </div>
+      <div class="tarjeta">
+        <h2>Sedes, materias y fechas de entrega</h2>
+        <p class="leyenda" style="font-size:14px">Las sedes, la lista de materias por año y las fechas límite de cada entrega se editan directamente en la planilla base (hojas <b>Sedes</b>, <b>Materias</b> y <b>Entregas</b>).</p>
+        <div class="fila"><a id="lnkPlanilla" target="_blank" class="btn" style="text-decoration:none">Abrir planilla base</a>
+        <a id="lnkCarpeta" target="_blank" class="btn sec" style="text-decoration:none">Abrir carpeta en Drive</a></div>
+      </div>
+    </section>
+
+    <!-- MI CLAVE -->
+    <section id="t-clave" class="tab oculto">
+      <div class="tarjeta" style="max-width:420px">
+        <h2>Cambiar mi clave</h2>
+        <label>Clave actual<input id="kActual" type="password" autocomplete="current-password"></label>
+        <label style="margin-top:10px">Clave nueva (mínimo 6 caracteres)<input id="kNueva" type="password" autocomplete="new-password"></label>
+        <label style="margin-top:10px">Repetir clave nueva<input id="kNueva2" type="password" autocomplete="new-password"></label>
+        <button class="btn" style="margin-top:12px" onclick="cambiarClave()">Guardar</button>
+        <div id="avClave" class="aviso"></div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<script>
+let token = null, D = null, ADM = null;
+const MAX_MB = 25;
+const NOMBRE_ROL = { ADMINISTRADOR:'Administrador', DIRECTIVO:'Directivo', DISCIPLINAR:'Profesor disciplinar', COORDINADOR:'Coordinador de sede', AREAL:'Docente areal' };
+
+// ---------- utilidades
+const $ = id => document.getElementById(id);
+$('logoMini').src = $('logo').src;
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function aviso(id, msg, tipo) { const el = $(id); el.className = 'aviso ' + (tipo || 'error'); el.textContent = msg; }
+function limpiarAviso(id) { $(id).className = 'aviso'; $(id).textContent = ''; }
+const SERVIDOR = 'https://script.google.com/macros/s/AKfycbzopUG3lWXBqpszd6BG0gUK573kqyiAmoLFT8lDlcCX2Rl9lIhuJ7p6VUBlCFLkDVQSuA/exec';
+const EN_GOOGLE = typeof google !== 'undefined' && !!google.script;
+// Fuera de Google (página independiente) el pedido va sin cookies: así no influyen las cuentas abiertas en el navegador.
+async function pedir(fn, args) {
+  let r;
+  try {
+    const resp = await fetch(SERVIDOR, { method: 'POST', credentials: 'omit', body: JSON.stringify({ fn: fn, args: args }) });
+    r = await resp.json();
+  } catch (e) { throw new Error('No se pudo conectar con el sistema. Revisá tu conexión a internet e intentá de nuevo.'); }
+  if (!r.ok) throw new Error(r.error);
+  return r.datos;
+}
+function api(fn, ...args) {
+  return new Promise((ok, mal) => {
+    const falla = e => {
+      const m = (e && e.message) || String(e);
+      if (m.indexOf('SESION_VENCIDA') >= 0) { cerrarSesion('Tu sesión venció. Ingresá de nuevo.'); return; }
+      mal(new Error(m.replace(/^Exception: /, '')));
+    };
+    if (EN_GOOGLE) google.script.run.withSuccessHandler(ok).withFailureHandler(falla)[fn](...args);
+    else pedir(fn, args).then(ok, falla);
+  });
+}
+function opciones(sel, lista, conTodos, textoTodos) {
+  const el = $(sel);
+  el.innerHTML = (conTodos ? '<option value="">' + esc(textoTodos || 'Todos') + '</option>' : '') +
+    lista.map(o => typeof o === 'object'
+      ? '<option value="' + esc(o.v) + '">' + esc(o.t) + '</option>'
+      : '<option value="' + esc(o) + '">' + esc(o) + '</option>').join('');
+}
+function materiasDe(anio) { return D.materias.filter(m => !anio || m.anio === anio).map(m => m.materia).filter((x, i, a) => a.indexOf(x) === i); }
+function enlazarAnioMateria(selAnio, selMateria, conTodos) {
+  const actualizar = () => opciones(selMateria, materiasDe($(selAnio).value), conTodos, 'Todas');
+  $(selAnio).onchange = actualizar; actualizar();
+}
+function leerArchivo(input) {
+  return new Promise((ok, mal) => {
+    const f = $(input).files[0];
+    if (!f) return mal(new Error('Elegí un archivo.'));
+    if (f.size > MAX_MB * 1024 * 1024) return mal(new Error('El archivo supera los ' + MAX_MB + ' MB.'));
+    const r = new FileReader();
+    r.onload = () => ok({ nombre: f.name, mime: f.type || 'application/octet-stream', base64: String(r.result).split(',')[1] });
+    r.onerror = () => mal(new Error('No se pudo leer el archivo.'));
+    r.readAsDataURL(f);
+  });
+}
+function guardarToken(t) { token = t; try { t ? sessionStorage.setItem('tk', t) : sessionStorage.removeItem('tk'); } catch (e) {} }
+
+// ---------- sesión
+$('formLogin').onsubmit = async ev => {
+  ev.preventDefault();
+  limpiarAviso('avLogin'); $('bLogin').disabled = true;
+  try {
+    const r = await api('login', $('lEmail').value, $('lClave').value);
+    guardarToken(r.token); $('lClave').value = '';
+    await entrar();
+  } catch (e) { aviso('avLogin', e.message); }
+  $('bLogin').disabled = false;
+};
+function cerrarSesion(msg) {
+  guardarToken(null); D = null;
+  $('app').classList.add('oculto'); $('login').classList.remove('oculto');
+  if (msg) aviso('avLogin', msg);
+}
+async function salir() { try { await api('salir', token); } catch (e) {} cerrarSesion(); }
+
+async function entrar() {
+  D = await api('iniciar', token);
+  $('login').classList.add('oculto'); $('app').classList.remove('oculto');
+  $('quien').textContent = (D.perfil.nombre || D.perfil.email) + ' · ' + NOMBRE_ROL[D.perfil.rol] +
+    (D.perfil.sedes.length ? ' · ' + D.perfil.sedes.join(', ') : '');
+
+  const entregas = D.entregas.map(e => ({ v: e.numero, t: e.titulo + (e.limite ? ' (hasta ' + e.limite + ')' : '') }));
+  const anios = D.anios;
+
+  // pestañas
+  const tabs = [['consignas', 'Consignas'], ['trabajos', 'Trabajos de alumnos'], ['tablero', 'Tablero']];
+  if (D.puede.administrar) tabs.push(['admin', 'Administración']);
+  tabs.push(['clave', 'Mi clave']);
+  $('nav').innerHTML = tabs.map(t => '<button data-t="' + t[0] + '">' + t[1] + '</button>').join('');
+  $('nav').querySelectorAll('button').forEach(b => b.onclick = () => abrir(b.dataset.t));
+
+  // consignas
+  $('subirConsigna').classList.toggle('oculto', !D.puede.subirConsigna);
+  opciones('cTipo', D.tipos); opciones('cEntrega', entregas); opciones('cAnio', anios);
+  enlazarAnioMateria('cAnio', 'cMateria', false);
+  opciones('fcEntrega', entregas, true, 'Todas'); opciones('fcAnio', anios, true); opciones('fcTipo', D.tipos, true);
+  enlazarAnioMateria('fcAnio', 'fcMateria', true);
+
+  // trabajos
+  $('subirTrabajo').classList.toggle('oculto', !D.puede.subirTrabajo);
+  opciones('tSede', D.sedes); opciones('tEntrega', entregas); opciones('tAnio', anios);
+  enlazarAnioMateria('tAnio', 'tMateria', false);
+  opciones('ftSede', D.sedes, true, 'Todas'); opciones('ftEntrega', entregas, true, 'Todas'); opciones('ftAnio', anios, true);
+  enlazarAnioMateria('ftAnio', 'ftMateria', true);
+
+  abrir('consignas');
+}
+function abrir(t) {
+  document.querySelectorAll('.tab').forEach(s => s.classList.add('oculto'));
+  $('t-' + t).classList.remove('oculto');
+  $('nav').querySelectorAll('button').forEach(b => b.classList.toggle('activo', b.dataset.t === t));
+  if (t === 'consignas') cargarConsignas();
+  if (t === 'trabajos') cargarTrabajos();
+  if (t === 'tablero') cargarTablero();
+  if (t === 'admin') cargarAdmin();
+}
+
+// ---------- consignas
+async function subirConsigna() {
+  limpiarAviso('avConsigna'); $('bConsigna').disabled = true;
+  try {
+    const archivo = await leerArchivo('cArchivo');
+    aviso('avConsigna', 'Subiendo…', 'exito');
+    await api('subirConsigna', token, { tipo: $('cTipo').value, entrega: $('cEntrega').value, anio: $('cAnio').value,
+      materia: $('cMateria').value, obs: $('cObs').value, archivo });
+    $('cArchivo').value = ''; $('cObs').value = '';
+    aviso('avConsigna', 'Consigna subida correctamente.', 'exito');
+    cargarConsignas();
+  } catch (e) { aviso('avConsigna', e.message); }
+  $('bConsigna').disabled = false;
+}
+async function cargarConsignas() {
+  limpiarAviso('avListaC');
+  $('listaConsignas').innerHTML = '<div class="cargando">Cargando…</div>';
+  try {
+    const l = await api('listarConsignas', token, { entrega: $('fcEntrega').value, anio: $('fcAnio').value, materia: $('fcMateria').value, tipo: $('fcTipo').value });
+    $('listaConsignas').innerHTML = l.length ? '<table><tr><th>Fecha</th><th>Tipo</th><th>Entrega</th><th>Año</th><th>Materia</th><th>Archivo</th><th>Obs.</th><th>Subió</th><th></th></tr>' +
+      l.map(c => '<tr><td>' + esc(c.fecha) + '</td><td>' + esc(c.tipo) + '</td><td class="centro">' + esc(c.entrega) + '</td><td>' + esc(c.anio) +
+        '</td><td>' + esc(c.materia) + '</td><td>' + esc(c.archivo) + '</td><td>' + esc(c.obs) + '</td><td>' + esc(c.email) + '</td><td style="white-space:nowrap">' +
+        '<button class="btn chico" onclick="bajar(\'Consignas\',\'' + esc(c.id) + '\',this)">Descargar</button> ' +
+        (c.borrable ? '<button class="btn chico peligro" onclick="borrar(\'Consignas\',\'' + esc(c.id) + '\')">Eliminar</button>' : '') + '</td></tr>').join('') + '</table>'
+      : '<div class="cargando">No hay consignas para mostrar.</div>';
+  } catch (e) { $('listaConsignas').innerHTML = ''; aviso('avListaC', e.message); }
+}
+
+// ---------- trabajos
+async function subirTrabajo() {
+  limpiarAviso('avTrabajo'); $('bTrabajo').disabled = true;
+  try {
+    const archivo = await leerArchivo('tArchivo');
+    aviso('avTrabajo', 'Subiendo…', 'exito');
+    const estado = await api('subirTrabajo', token, { sede: $('tSede').value, entrega: $('tEntrega').value, anio: $('tAnio').value,
+      materia: $('tMateria').value, alumno: $('tAlumno').value, archivo });
+    $('tArchivo').value = ''; $('tAlumno').value = '';
+    aviso('avTrabajo', 'Trabajo subido (' + estado + ').', 'exito');
+    cargarTrabajos();
+  } catch (e) { aviso('avTrabajo', e.message); }
+  $('bTrabajo').disabled = false;
+}
+async function cargarTrabajos() {
+  limpiarAviso('avListaT');
+  $('listaTrabajos').innerHTML = '<div class="cargando">Cargando…</div>';
+  try {
+    const l = await api('listarTrabajos', token, { sede: $('ftSede').value, entrega: $('ftEntrega').value, anio: $('ftAnio').value, materia: $('ftMateria').value });
+    $('listaTrabajos').innerHTML = l.length ? '<table><tr><th>Fecha</th><th>Sede</th><th>Entrega</th><th>Año</th><th>Materia</th><th>Alumno/a</th><th>Estado</th><th>Subió</th><th></th></tr>' +
+      l.map(t => '<tr><td>' + esc(t.fecha) + '</td><td>' + esc(t.sede) + '</td><td class="centro">' + esc(t.entrega) + '</td><td>' + esc(t.anio) +
+        '</td><td>' + esc(t.materia) + '</td><td>' + esc(t.alumno) + '</td><td class="' + (t.estado === 'Tarde' ? 'tarde' : t.estado === 'A tiempo' ? 'ok' : '') + '">' + esc(t.estado) +
+        '</td><td>' + esc(t.email) + '</td><td style="white-space:nowrap"><button class="btn chico" onclick="bajar(\'Trabajos\',\'' + esc(t.id) + '\',this)">Descargar</button> ' +
+        (t.borrable ? '<button class="btn chico peligro" onclick="borrar(\'Trabajos\',\'' + esc(t.id) + '\')">Eliminar</button>' : '') + '</td></tr>').join('') + '</table>'
+      : '<div class="cargando">No hay trabajos para mostrar.</div>';
+  } catch (e) { $('listaTrabajos').innerHTML = ''; aviso('avListaT', e.message); }
+}
+
+// ---------- descargar / eliminar
+async function bajar(hoja, id, btn) {
+  btn.disabled = true; const txt = btn.textContent; btn.textContent = 'Bajando…';
+  try {
+    const f = await api('descargar', token, hoja, id);
+    const bytes = Uint8Array.from(atob(f.base64), c => c.charCodeAt(0));
+    const url = URL.createObjectURL(new Blob([bytes], { type: f.mime }));
+    const a = document.createElement('a'); a.href = url; a.download = f.nombre; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+  } catch (e) { alert(e.message); }
+  btn.disabled = false; btn.textContent = txt;
+}
+async function borrar(hoja, id) {
+  if (!confirm('¿Eliminar este archivo? Se mueve a la papelera del Drive de la escuela.')) return;
+  try { await api('eliminar', token, hoja, id); hoja === 'Consignas' ? cargarConsignas() : cargarTrabajos(); }
+  catch (e) { alert(e.message); }
+}
+
+// ---------- tablero
+async function cargarTablero() {
+  $('tabConsignas').innerHTML = $('tabTrabajos').innerHTML = '<div class="cargando">Cargando…</div>';
+  try {
+    const t = await api('tablero', token);
+    const enc = '<tr><th></th>' + t.entregas.map(n => '<th class="centro">E' + esc(n) + '</th>').join('') + '</tr>';
+    $('tabConsignas').innerHTML = t.consignas.length ? '<table>' + enc + t.consignas.map(f => '<tr><td>' + esc(f.fila) + '</td>' +
+      f.celdas.map(c => c ? '<td class="centro ok">✓</td>' : '<td class="centro vacio">—</td>').join('') + '</tr>').join('') + '</table>'
+      : '<div class="cargando">No hay materias asignadas.</div>';
+    $('tabTrabajos').innerHTML = t.trabajos.length ? '<table>' + enc + t.trabajos.map(f => '<tr><td>' + esc(f.fila) + '</td>' +
+      f.celdas.map(c => c.total ? '<td class="centro">' + c.total + (c.tarde ? ' <span class="tarde">(' + c.tarde + ')</span>' : '') + '</td>' : '<td class="centro vacio">—</td>').join('') + '</tr>').join('') + '</table>'
+      : '<div class="cargando">No hay sedes para mostrar.</div>';
+  } catch (e) { $('tabConsignas').innerHTML = '<div class="aviso error">' + esc(e.message) + '</div>'; $('tabTrabajos').innerHTML = ''; }
+}
+
+// ---------- administración
+async function cargarAdmin() {
+  try {
+    ADM = await api('adminDatos', token);
+    $('lnkPlanilla').href = ADM.planilla; $('lnkCarpeta').href = ADM.carpeta;
+    opciones('uRol', ADM.roles.map(r => ({ v: r, t: NOMBRE_ROL[r] })));
+    $('uSedes').innerHTML = D.sedes.map(s => '<label><input type="checkbox" value="' + esc(s) + '"> ' + esc(s) + '</label>').join('');
+    mostrarSedesUsuario();
+    $('listaUsuarios').innerHTML = '<table><tr><th>Email</th><th>Nombre</th><th>Rol</th><th>Sedes</th><th>Activo</th><th></th></tr>' +
+      ADM.usuarios.map((u, i) => '<tr><td>' + esc(u.email) + '</td><td>' + esc(u.nombre) + '</td><td>' + esc(NOMBRE_ROL[u.rol] || u.rol) + '</td><td>' + esc(u.sedes) +
+        '</td><td>' + (u.activo ? 'Sí' : '<span class="tarde">No</span>') + '</td><td><button class="btn chico sec" onclick="editarUsuario(' + i + ')">Editar</button></td></tr>').join('') + '</table>';
+    const disc = ADM.usuarios.filter(u => u.rol === 'DISCIPLINAR' && u.activo);
+    opciones('aEmail', disc.map(u => ({ v: u.email, t: (u.nombre || u.email) })));
+    const todosAnios = D.materias.map(m => m.anio).filter((x, i, a) => a.indexOf(x) === i);
+    opciones('aAnio', todosAnios); enlazarAnioMateria('aAnio', 'aMateria', false);
+    $('listaAsig').innerHTML = ADM.asignaciones.length ? '<table><tr><th>Profesor</th><th>Año</th><th>Materia</th><th></th></tr>' +
+      ADM.asignaciones.map((a, i) => '<tr><td>' + esc(a.email) + '</td><td>' + esc(a.anio) + '</td><td>' + esc(a.materia) +
+        '</td><td><button class="btn chico peligro" onclick="quitarAsig(' + i + ')">Quitar</button></td></tr>').join('') + '</table>'
+      : '<div class="cargando">Todavía no hay materias asignadas.</div>';
+  } catch (e) { aviso('avUsuario', e.message); }
+}
+function mostrarSedesUsuario() {
+  const r = $('uRol').value;
+  $('uSedesBox').classList.toggle('oculto', r !== 'COORDINADOR' && r !== 'AREAL');
+  $('uSedesAyuda').textContent = r === 'COORDINADOR' ? 'Marcá UNA sede (la del coordinador):' : 'Marcá las sedes en las que trabaja:';
+}
+function limpiarUsuario() {
+  ['uEmail', 'uNombre', 'uClave'].forEach(i => $(i).value = '');
+  $('uEmail').disabled = false; $('uActivo').checked = true;
+  $('uSedes').querySelectorAll('input').forEach(c => c.checked = false);
+  limpiarAviso('avUsuario');
+}
+function editarUsuario(i) {
+  const u = ADM.usuarios[i];
+  $('uEmail').value = u.email; $('uEmail').disabled = true; $('uNombre').value = u.nombre; $('uRol').value = u.rol; $('uClave').value = '';
+  $('uActivo').checked = u.activo;
+  const s = String(u.sedes || '').split(',').map(x => x.trim());
+  $('uSedes').querySelectorAll('input').forEach(c => c.checked = s.indexOf(c.value) >= 0);
+  mostrarSedesUsuario(); window.scrollTo(0, 0);
+}
+async function guardarUsuario() {
+  limpiarAviso('avUsuario'); $('bUsuario').disabled = true;
+  try {
+    const sedes = [...$('uSedes').querySelectorAll('input:checked')].map(c => c.value);
+    await api('adminGuardarUsuario', token, { email: $('uEmail').value, nombre: $('uNombre').value, rol: $('uRol').value,
+      clave: $('uClave').value, sedes, activo: $('uActivo').checked });
+    limpiarUsuario(); aviso('avUsuario', 'Usuario guardado.', 'exito');
+    await cargarAdmin();
+  } catch (e) { aviso('avUsuario', e.message); }
+  $('bUsuario').disabled = false;
+}
+async function asignar() {
+  limpiarAviso('avAsig');
+  try { await api('adminAsignar', token, $('aEmail').value, $('aAnio').value, $('aMateria').value); await cargarAdmin(); aviso('avAsig', 'Materia asignada.', 'exito'); }
+  catch (e) { aviso('avAsig', e.message); }
+}
+async function quitarAsig(i) {
+  const a = ADM.asignaciones[i];
+  if (!confirm('¿Quitar ' + a.anio + ' ' + a.materia + ' a ' + a.email + '?')) return;
+  try { await api('adminQuitarAsignacion', token, a.email, a.anio, a.materia); await cargarAdmin(); }
+  catch (e) { aviso('avAsig', e.message); }
+}
+
+// ---------- mi clave
+async function cambiarClave() {
+  limpiarAviso('avClave');
+  if ($('kNueva').value !== $('kNueva2').value) return aviso('avClave', 'Las claves nuevas no coinciden.');
+  try {
+    await api('cambiarClave', token, $('kActual').value, $('kNueva').value);
+    ['kActual', 'kNueva', 'kNueva2'].forEach(i => $(i).value = '');
+    aviso('avClave', 'Clave cambiada.', 'exito');
+  } catch (e) { aviso('avClave', e.message); }
+}
+
+// ---------- retomar sesión si la página se recarga
+(async () => {
+  let t = null; try { t = sessionStorage.getItem('tk'); } catch (e) {}
+  if (t) { token = t; try { await entrar(); } catch (e) { cerrarSesion(); } }
+})();
+</script>
+</body>
+</html>

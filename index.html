@@ -510,13 +510,15 @@ function mostrarSegunRol() {
   $('uSedesAyuda').textContent = r === 'COORDINADOR' ? 'Marcá UNA sede (la del coordinador):' : 'Marcá las sedes en las que trabaja:';
   $('uMateriasBox').classList.toggle('oculto', r !== 'DISCIPLINAR');
 }
+function mismoEmail(a, b) { return String(a).trim().toLowerCase() === String(b).trim().toLowerCase(); }
 function abrirFicha(u) {
   if (!ADM) return;
   limpiarAviso('avUsuario'); limpiarAviso('avAdmin');
   EDITA = u ? u.email : null;
   $('uTitulo').textContent = u ? 'Modificar usuario' : 'Cargar docente';
   $('uClaveTxt').textContent = u ? 'Clave nueva (vacía = no cambiar)' : 'Clave provisoria (mínimo 6 caracteres)';
-  $('uNombre').value = u ? u.nombre : ''; $('uEmail').value = u ? u.email : ''; $('uEmail').disabled = !!u;
+  $('uNombre').value = u ? u.nombre : ''; $('uEmail').value = u ? u.email : '';
+  $('uEmail').disabled = !!u && mismoEmail(u.email, D.perfil.email); // el propio no se cambia
   $('uRol').value = u ? u.rol : ''; $('uClave').value = '';
   $('uActivo').checked = u ? u.activo : true; $('uActivoBox').classList.toggle('oculto', !u);
   const s = String((u && u.sedes) || '').split(',').map(x => x.trim());
@@ -537,6 +539,7 @@ async function guardarUsuario() {
   if (!$('uEmail').value.trim()) return aviso('avUsuario', 'Escribí el email del docente.');
   if (!rol) return aviso('avUsuario', 'Elegí el rol.');
   if (!EDITA && !$('uClave').value) return aviso('avUsuario', 'Escribí una clave provisoria.');
+  if (EDITA && !mismoEmail(EDITA, $('uEmail').value) && !$('uClave').value) return aviso('avUsuario', 'Al cambiar el email hay que escribir también una clave nueva para el docente.');
   const materias = marcadas('uMaterias').map(i => ({ anio: D.materias[i].anio, materia: D.materias[i].materia }));
   if (rol === 'DISCIPLINAR' && !materias.length && !confirm('No marcaste ninguna materia, así que no va a ver nada al ingresar. ¿Guardar igual?')) return;
   if (rol === 'ADMINISTRADOR' && !EDITA && !confirm('Un administrador tiene acceso total al sistema. ¿Guardar a ' + nombre + ' como administrador?')) return;
@@ -544,7 +547,7 @@ async function guardarUsuario() {
   try {
     aviso('avUsuario', 'Guardando…', 'exito');
     await api('adminGuardarUsuario', token, { email: $('uEmail').value, nombre, rol, clave: $('uClave').value,
-      sedes: marcadas('uSedes'), materias, activo: $('uActivo').checked, nuevo: !EDITA });
+      sedes: marcadas('uSedes'), materias, activo: $('uActivo').checked, nuevo: !EDITA, emailAnterior: EDITA || '' });
     cerrarUsuario();
     await cargarAdmin();
     aviso('avAdmin', nombre + ' quedó guardado como ' + NOMBRE_ROL[rol] + '.', 'exito');

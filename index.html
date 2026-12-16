@@ -178,11 +178,11 @@
 
     <!-- ADMINISTRACIÓN -->
     <section id="t-admin" class="tab oculto">
-      <form class="tarjeta oculto" id="fichaUsuario" autocomplete="off" onsubmit="guardarUsuario(); return false">
+      <form class="tarjeta oculto" id="fichaUsuario" autocomplete="off" novalidate onsubmit="guardarUsuario(); return false">
         <h2 id="uTitulo">Cargar docente</h2>
         <div class="fila">
           <label>Nombre y apellido<input id="uNombre" autocomplete="off" maxlength="80"></label>
-          <label>Email del docente<input id="uEmail" type="email" autocomplete="off"></label>
+          <label>Email del docente<input id="uEmail" type="text" inputmode="email" autocapitalize="none" spellcheck="false" autocomplete="off" oninput="textoClave()"></label>
         </div>
         <div class="fila" style="margin-top:10px">
           <label>Rol<select id="uRol" onchange="mostrarSegunRol()"></select></label>
@@ -516,7 +516,7 @@ function abrirFicha(u) {
   limpiarAviso('avUsuario'); limpiarAviso('avAdmin');
   EDITA = u ? u.email : null;
   $('uTitulo').textContent = u ? 'Modificar usuario' : 'Cargar docente';
-  $('uClaveTxt').textContent = u ? 'Clave nueva (vacía = no cambiar)' : 'Clave provisoria (mínimo 6 caracteres)';
+  ['uNombre', 'uEmail', 'uRol', 'uClave'].forEach(i => { $(i).style.borderColor = ''; });
   $('uNombre').value = u ? u.nombre : ''; $('uEmail').value = u ? u.email : '';
   $('uEmail').disabled = !!u && mismoEmail(u.email, D.perfil.email); // el propio no se cambia
   $('uRol').value = u ? u.rol : ''; $('uClave').value = '';
@@ -525,8 +525,24 @@ function abrirFicha(u) {
   $('uSedes').querySelectorAll('input').forEach(c => c.checked = s.indexOf(c.value) >= 0);
   const mias = u ? asignadasA(u.email) : [];
   $('uMaterias').querySelectorAll('input').forEach(c => { const m = D.materias[c.value]; c.checked = mias.some(a => a.anio === m.anio && a.materia === m.materia); });
-  mostrarSegunRol();
+  mostrarSegunRol(); textoClave();
   $('fichaUsuario').classList.remove('oculto'); window.scrollTo(0, 0); $('uNombre').focus();
+}
+function cambioEmail() { return !!EDITA && !mismoEmail(EDITA, $('uEmail').value); }
+function textoClave() {
+  $('uClaveTxt').innerHTML = !EDITA ? 'Clave provisoria (mínimo 6 caracteres)'
+    : cambioEmail() ? '<b class="tarde">Clave nueva: obligatoria porque cambiaste el email</b>' : 'Clave nueva (vacía = no cambiar)';
+}
+// El aviso va al pie de una ficha larga: se lo trae a la vista y se marca el campo que falta.
+function avisoFicha(msg, campo) {
+  aviso('avUsuario', msg);
+  if (campo) {
+    $(campo).style.borderColor = 'var(--tarde)';
+    $(campo).addEventListener('input', () => { $(campo).style.borderColor = ''; }, { once: true });
+  }
+  alert(msg);
+  if (campo) { $(campo).scrollIntoView({ block: 'center' }); $(campo).focus(); }
+  else $('avUsuario').scrollIntoView({ block: 'center' });
 }
 function nuevoUsuario() { abrirFicha(null); }
 function editarUsuario(i) { abrirFicha(ADM.usuarios[i]); }
@@ -535,11 +551,17 @@ async function guardarUsuario() {
   limpiarAviso('avUsuario');
   const rol = $('uRol').value, nombre = $('uNombre').value.trim();
   const marcadas = c => [...$(c).querySelectorAll('input:checked')].map(x => x.value);
-  if (!nombre) return aviso('avUsuario', 'Escribí el nombre y apellido.');
-  if (!$('uEmail').value.trim()) return aviso('avUsuario', 'Escribí el email del docente.');
-  if (!rol) return aviso('avUsuario', 'Elegí el rol.');
-  if (!EDITA && !$('uClave').value) return aviso('avUsuario', 'Escribí una clave provisoria.');
-  if (EDITA && !mismoEmail(EDITA, $('uEmail').value) && !$('uClave').value) return aviso('avUsuario', 'Al cambiar el email hay que escribir también una clave nueva para el docente.');
+  const email = $('uEmail').value.trim(), clave = $('uClave').value;
+  if (!nombre) return avisoFicha('Escribí el nombre y apellido.', 'uNombre');
+  if (!email) return avisoFicha('Escribí el email del docente.', 'uEmail');
+  if (!EDITA || cambioEmail()) {
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return avisoFicha('El email está incompleto o mal escrito. Ejemplo: nombre@gmail.com', 'uEmail');
+    if (/[^\x21-\x7e]/.test(email) || /@(.*\.)?xn--/i.test(email)) return avisoFicha('Revisá el email: tiene una letra que no corresponde (por ejemplo, ñ o tilde).', 'uEmail');
+  }
+  if (!rol) return avisoFicha('Elegí el rol.', 'uRol');
+  if (!EDITA && !clave) return avisoFicha('Escribí una clave provisoria.', 'uClave');
+  if (cambioEmail() && !clave) return avisoFicha('Cambiaste el email: escribí también una clave nueva para el docente y volvé a guardar.', 'uClave');
+  if (clave && clave.length < 6) return avisoFicha('La clave debe tener al menos 6 caracteres.', 'uClave');
   const materias = marcadas('uMaterias').map(i => ({ anio: D.materias[i].anio, materia: D.materias[i].materia }));
   if (rol === 'DISCIPLINAR' && !materias.length && !confirm('No marcaste ninguna materia, así que no va a ver nada al ingresar. ¿Guardar igual?')) return;
   if (rol === 'ADMINISTRADOR' && !EDITA && !confirm('Un administrador tiene acceso total al sistema. ¿Guardar a ' + nombre + ' como administrador?')) return;
@@ -550,8 +572,9 @@ async function guardarUsuario() {
       sedes: marcadas('uSedes'), materias, activo: $('uActivo').checked, nuevo: !EDITA, emailAnterior: EDITA || '' });
     cerrarUsuario();
     await cargarAdmin();
-    aviso('avAdmin', nombre + ' quedó guardado como ' + NOMBRE_ROL[rol] + '.', 'exito');
-  } catch (e) { aviso('avUsuario', e.message); }
+    aviso('avAdmin', nombre + ' quedó guardado como ' + NOMBRE_ROL[rol] + ' (' + email + ').', 'exito');
+    $('avAdmin').scrollIntoView({ block: 'center' });
+  } catch (e) { avisoFicha(e.message); }
   $('bUsuario').disabled = false;
 }
 

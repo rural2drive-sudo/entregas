@@ -178,38 +178,37 @@
 
     <!-- ADMINISTRACIÓN -->
     <section id="t-admin" class="tab oculto">
-      <div class="tarjeta">
-        <h2>Usuario nuevo o modificar usuario</h2>
+      <form class="tarjeta oculto" id="fichaUsuario" autocomplete="off" onsubmit="guardarUsuario(); return false">
+        <h2 id="uTitulo">Cargar docente</h2>
         <div class="fila">
-          <label>Email<input id="uEmail" type="email"></label>
-          <label>Nombre y apellido<input id="uNombre"></label>
-          <label>Rol<select id="uRol" onchange="mostrarSedesUsuario()"></select></label>
-          <label>Clave (vacía = no cambiar)<input id="uClave" type="text" autocomplete="off"></label>
+          <label>Nombre y apellido<input id="uNombre" autocomplete="off" maxlength="80"></label>
+          <label>Email del docente<input id="uEmail" type="email" autocomplete="off"></label>
+        </div>
+        <div class="fila" style="margin-top:10px">
+          <label>Rol<select id="uRol" onchange="mostrarSegunRol()"></select></label>
+          <label><span id="uClaveTxt">Clave provisoria</span><input id="uClave" type="text" autocomplete="off"></label>
         </div>
         <div id="uSedesBox" style="margin-top:10px">
           <div class="leyenda" id="uSedesAyuda"></div>
           <div class="chips" id="uSedes"></div>
         </div>
-        <div class="fila" style="margin-top:10px">
-          <label style="flex:none;flex-direction:row;align-items:center;gap:6px"><input id="uActivo" type="checkbox" checked> Activo</label>
-          <button class="btn" id="bUsuario" onclick="guardarUsuario()">Guardar usuario</button>
-          <button class="btn sec" onclick="limpiarUsuario()">Limpiar</button>
+        <div id="uMateriasBox" style="margin-top:10px">
+          <div class="leyenda">Marcá las materias que da, en cada año:</div>
+          <div id="uMaterias"></div>
+        </div>
+        <div class="fila" style="margin-top:14px">
+          <label id="uActivoBox" style="flex:none;flex-direction:row;align-items:center;gap:6px"><input id="uActivo" type="checkbox" checked> Activo</label>
+          <button class="btn" id="bUsuario" type="submit">Guardar</button>
+          <button class="btn sec" type="button" onclick="cerrarUsuario()">Cancelar</button>
         </div>
         <div id="avUsuario" class="aviso"></div>
-      </div>
+      </form>
       <div class="tarjeta">
-        <h2>Materias de cada profesor disciplinar</h2>
-        <div class="fila">
-          <label>Profesor<select id="aEmail"></select></label>
-          <label>Año<select id="aAnio"></select></label>
-          <label>Materia<select id="aMateria"></select></label>
-          <button class="btn" onclick="asignar()">Asignar</button>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px">
+          <h2 style="margin:0">Docentes y usuarios</h2>
+          <button class="btn" onclick="nuevoUsuario()">+ Cargar docente</button>
         </div>
-        <div id="avAsig" class="aviso"></div>
-        <div class="tabla" id="listaAsig" style="margin-top:10px"></div>
-      </div>
-      <div class="tarjeta">
-        <h2>Usuarios</h2>
+        <div id="avAdmin" class="aviso"></div>
         <div class="tabla" id="listaUsuarios"></div>
       </div>
       <div class="tarjeta">
@@ -222,20 +221,20 @@
 
     <!-- MI CLAVE -->
     <section id="t-clave" class="tab oculto">
-      <div class="tarjeta" style="max-width:420px">
+      <form class="tarjeta" style="max-width:420px" onsubmit="cambiarClave(); return false">
         <h2>Cambiar mi clave</h2>
         <label>Clave actual<input id="kActual" type="password" autocomplete="current-password"></label>
         <label style="margin-top:10px">Clave nueva (mínimo 6 caracteres)<input id="kNueva" type="password" autocomplete="new-password"></label>
         <label style="margin-top:10px">Repetir clave nueva<input id="kNueva2" type="password" autocomplete="new-password"></label>
-        <button class="btn" style="margin-top:12px" onclick="cambiarClave()">Guardar</button>
+        <button class="btn" style="margin-top:12px" type="submit">Guardar</button>
         <div id="avClave" class="aviso"></div>
-      </div>
+      </form>
     </section>
   </main>
 </div>
 
 <script>
-let token = null, D = null, ADM = null, TRAB = [], CORR = null;
+let token = null, D = null, ADM = null, TRAB = [], CORR = null, EDITA = null;
 const MAX_MB = 25;
 const NOMBRE_ROL = { ADMINISTRADOR:'Administrador', DIRECTIVO:'Directivo', DISCIPLINAR:'Profesor disciplinar', COORDINADOR:'Coordinador de sede', AREAL:'Docente areal' };
 
@@ -351,7 +350,7 @@ function abrir(t) {
   if (t === 'consignas') cargarConsignas();
   if (t === 'trabajos') cargarTrabajos();
   if (t === 'tablero') cargarTablero();
-  if (t === 'admin') cargarAdmin();
+  if (t === 'admin') { cerrarUsuario(); limpiarAviso('avAdmin'); cargarAdmin(); }
 }
 
 // ---------- consignas
@@ -485,62 +484,72 @@ async function cargarAdmin() {
   try {
     ADM = await api('adminDatos', token);
     $('lnkPlanilla').href = ADM.planilla; $('lnkCarpeta').href = ADM.carpeta;
-    opciones('uRol', ADM.roles.map(r => ({ v: r, t: NOMBRE_ROL[r] })));
+    const orden = ['DISCIPLINAR', 'COORDINADOR', 'AREAL', 'DIRECTIVO', 'ADMINISTRADOR'];
+    $('uRol').innerHTML = '<option value="">Elegí el rol…</option>' + orden.map(r => '<option value="' + r + '">' + esc(NOMBRE_ROL[r]) + '</option>').join('');
     $('uSedes').innerHTML = D.sedes.map(s => '<label><input type="checkbox" value="' + esc(s) + '"> ' + esc(s) + '</label>').join('');
-    mostrarSedesUsuario();
-    $('listaUsuarios').innerHTML = '<table><tr><th>Email</th><th>Nombre</th><th>Rol</th><th>Sedes</th><th>Activo</th><th></th></tr>' +
-      ADM.usuarios.map((u, i) => '<tr><td>' + esc(u.email) + '</td><td>' + esc(u.nombre) + '</td><td>' + esc(NOMBRE_ROL[u.rol] || u.rol) + '</td><td>' + esc(u.sedes) +
+    const anios = D.materias.map(m => m.anio).filter((x, i, a) => a.indexOf(x) === i);
+    $('uMaterias').innerHTML = anios.map(a => '<div style="margin-top:8px"><b>' + esc(a) + ' año</b><div class="chips">' +
+      D.materias.map((m, i) => m.anio === a ? '<label><input type="checkbox" value="' + i + '"> ' + esc(m.materia) + '</label>' : '').join('') + '</div></div>').join('');
+    $('listaUsuarios').innerHTML = '<table><tr><th>Nombre</th><th>Email</th><th>Rol</th><th>Sedes / Materias</th><th>Activo</th><th></th></tr>' +
+      ADM.usuarios.map((u, i) => '<tr><td>' + esc(u.nombre) + '</td><td>' + esc(u.email) + '</td><td>' + esc(NOMBRE_ROL[u.rol] || u.rol) + '</td><td>' + detalleUsuario(u) +
         '</td><td>' + (u.activo ? 'Sí' : '<span class="tarde">No</span>') + '</td><td><button class="btn chico sec" onclick="editarUsuario(' + i + ')">Editar</button></td></tr>').join('') + '</table>';
-    const disc = ADM.usuarios.filter(u => u.rol === 'DISCIPLINAR' && u.activo);
-    opciones('aEmail', disc.map(u => ({ v: u.email, t: (u.nombre || u.email) })));
-    const todosAnios = D.materias.map(m => m.anio).filter((x, i, a) => a.indexOf(x) === i);
-    opciones('aAnio', todosAnios); enlazarAnioMateria('aAnio', 'aMateria', false);
-    $('listaAsig').innerHTML = ADM.asignaciones.length ? '<table><tr><th>Profesor</th><th>Año</th><th>Materia</th><th></th></tr>' +
-      ADM.asignaciones.map((a, i) => '<tr><td>' + esc(a.email) + '</td><td>' + esc(a.anio) + '</td><td>' + esc(a.materia) +
-        '</td><td><button class="btn chico peligro" onclick="quitarAsig(' + i + ')">Quitar</button></td></tr>').join('') + '</table>'
-      : '<div class="cargando">Todavía no hay materias asignadas.</div>';
-  } catch (e) { aviso('avUsuario', e.message); }
+  } catch (e) { aviso('avAdmin', e.message); }
 }
-function mostrarSedesUsuario() {
+function asignadasA(email) {
+  const e = String(email).trim().toLowerCase();
+  return ADM.asignaciones.filter(a => String(a.email).trim().toLowerCase() === e);
+}
+function detalleUsuario(u) {
+  if (u.rol !== 'DISCIPLINAR') return esc(u.sedes);
+  const l = asignadasA(u.email);
+  return l.length ? l.map(a => esc(a.anio + ' ' + a.materia)).join('<br>') : '<span class="tarde">Sin materias: no ve nada</span>';
+}
+function mostrarSegunRol() {
   const r = $('uRol').value;
   $('uSedesBox').classList.toggle('oculto', r !== 'COORDINADOR' && r !== 'AREAL');
   $('uSedesAyuda').textContent = r === 'COORDINADOR' ? 'Marcá UNA sede (la del coordinador):' : 'Marcá las sedes en las que trabaja:';
+  $('uMateriasBox').classList.toggle('oculto', r !== 'DISCIPLINAR');
 }
-function limpiarUsuario() {
-  ['uEmail', 'uNombre', 'uClave'].forEach(i => $(i).value = '');
-  $('uEmail').disabled = false; $('uActivo').checked = true;
-  $('uSedes').querySelectorAll('input').forEach(c => c.checked = false);
-  limpiarAviso('avUsuario');
-}
-function editarUsuario(i) {
-  const u = ADM.usuarios[i];
-  $('uEmail').value = u.email; $('uEmail').disabled = true; $('uNombre').value = u.nombre; $('uRol').value = u.rol; $('uClave').value = '';
-  $('uActivo').checked = u.activo;
-  const s = String(u.sedes || '').split(',').map(x => x.trim());
+function abrirFicha(u) {
+  if (!ADM) return;
+  limpiarAviso('avUsuario'); limpiarAviso('avAdmin');
+  EDITA = u ? u.email : null;
+  $('uTitulo').textContent = u ? 'Modificar usuario' : 'Cargar docente';
+  $('uClaveTxt').textContent = u ? 'Clave nueva (vacía = no cambiar)' : 'Clave provisoria (mínimo 6 caracteres)';
+  $('uNombre').value = u ? u.nombre : ''; $('uEmail').value = u ? u.email : ''; $('uEmail').disabled = !!u;
+  $('uRol').value = u ? u.rol : ''; $('uClave').value = '';
+  $('uActivo').checked = u ? u.activo : true; $('uActivoBox').classList.toggle('oculto', !u);
+  const s = String((u && u.sedes) || '').split(',').map(x => x.trim());
   $('uSedes').querySelectorAll('input').forEach(c => c.checked = s.indexOf(c.value) >= 0);
-  mostrarSedesUsuario(); window.scrollTo(0, 0);
+  const mias = u ? asignadasA(u.email) : [];
+  $('uMaterias').querySelectorAll('input').forEach(c => { const m = D.materias[c.value]; c.checked = mias.some(a => a.anio === m.anio && a.materia === m.materia); });
+  mostrarSegunRol();
+  $('fichaUsuario').classList.remove('oculto'); window.scrollTo(0, 0); $('uNombre').focus();
 }
+function nuevoUsuario() { abrirFicha(null); }
+function editarUsuario(i) { abrirFicha(ADM.usuarios[i]); }
+function cerrarUsuario() { EDITA = null; $('fichaUsuario').classList.add('oculto'); }
 async function guardarUsuario() {
-  limpiarAviso('avUsuario'); $('bUsuario').disabled = true;
+  limpiarAviso('avUsuario');
+  const rol = $('uRol').value, nombre = $('uNombre').value.trim();
+  const marcadas = c => [...$(c).querySelectorAll('input:checked')].map(x => x.value);
+  if (!nombre) return aviso('avUsuario', 'Escribí el nombre y apellido.');
+  if (!$('uEmail').value.trim()) return aviso('avUsuario', 'Escribí el email del docente.');
+  if (!rol) return aviso('avUsuario', 'Elegí el rol.');
+  if (!EDITA && !$('uClave').value) return aviso('avUsuario', 'Escribí una clave provisoria.');
+  const materias = marcadas('uMaterias').map(i => ({ anio: D.materias[i].anio, materia: D.materias[i].materia }));
+  if (rol === 'DISCIPLINAR' && !materias.length && !confirm('No marcaste ninguna materia, así que no va a ver nada al ingresar. ¿Guardar igual?')) return;
+  if (rol === 'ADMINISTRADOR' && !EDITA && !confirm('Un administrador tiene acceso total al sistema. ¿Guardar a ' + nombre + ' como administrador?')) return;
+  $('bUsuario').disabled = true;
   try {
-    const sedes = [...$('uSedes').querySelectorAll('input:checked')].map(c => c.value);
-    await api('adminGuardarUsuario', token, { email: $('uEmail').value, nombre: $('uNombre').value, rol: $('uRol').value,
-      clave: $('uClave').value, sedes, activo: $('uActivo').checked });
-    limpiarUsuario(); aviso('avUsuario', 'Usuario guardado.', 'exito');
+    aviso('avUsuario', 'Guardando…', 'exito');
+    await api('adminGuardarUsuario', token, { email: $('uEmail').value, nombre, rol, clave: $('uClave').value,
+      sedes: marcadas('uSedes'), materias, activo: $('uActivo').checked, nuevo: !EDITA });
+    cerrarUsuario();
     await cargarAdmin();
+    aviso('avAdmin', nombre + ' quedó guardado como ' + NOMBRE_ROL[rol] + '.', 'exito');
   } catch (e) { aviso('avUsuario', e.message); }
   $('bUsuario').disabled = false;
-}
-async function asignar() {
-  limpiarAviso('avAsig');
-  try { await api('adminAsignar', token, $('aEmail').value, $('aAnio').value, $('aMateria').value); await cargarAdmin(); aviso('avAsig', 'Materia asignada.', 'exito'); }
-  catch (e) { aviso('avAsig', e.message); }
-}
-async function quitarAsig(i) {
-  const a = ADM.asignaciones[i];
-  if (!confirm('¿Quitar ' + a.anio + ' ' + a.materia + ' a ' + a.email + '?')) return;
-  try { await api('adminQuitarAsignacion', token, a.email, a.anio, a.materia); await cargarAdmin(); }
-  catch (e) { aviso('avAsig', e.message); }
 }
 
 // ---------- mi clave

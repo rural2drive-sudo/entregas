@@ -59,6 +59,9 @@
   .chips { display:flex; flex-wrap:wrap; gap:6px; }
   .chips label { flex-direction:row; align-items:center; min-width:auto; flex:none; font-size:13px; color:#1b2430; background:#eef3f9; padding:4px 8px; border-radius:14px; }
   .cargando { color:var(--gris); font-size:13px; padding:8px 0; }
+  .enlace { display:block; font:inherit; text-align:left; background:none; border:0; padding:2px 0; color:var(--azul2); text-decoration:underline; cursor:pointer; overflow-wrap:anywhere; }
+  .leyenda label { display:flex; flex-direction:row; align-items:center; gap:6px; margin-top:6px; overflow-wrap:anywhere; }
+  .leyenda label input { width:auto; min-width:0; flex:none; }
   .leyenda { font-size:12px; color:var(--gris); margin-top:8px; }
 </style>
 </head>
@@ -102,7 +105,7 @@
         </div>
         <div class="fila" style="margin-top:10px">
           <label style="flex:2">Observaciones (opcional)<input id="cObs" maxlength="500"></label>
-          <label style="flex:2"><span id="cArchivoTxt">Archivo</span><input id="cArchivo" type="file"></label>
+          <label style="flex:2"><span id="cArchivoTxt">Archivos (podés elegir varios)</span><input id="cArchivo" type="file" multiple></label>
           <button class="btn" id="bConsigna" onclick="subirConsigna()">Subir</button>
           <button class="btn sec oculto" id="bCancelarC" onclick="modoConsigna(null)">Cancelar</button>
         </div>
@@ -136,7 +139,7 @@
         </div>
         <div class="fila" style="margin-top:10px">
           <label style="flex:2">Alumno/a (apellido y nombre)<input id="tAlumno" maxlength="80"></label>
-          <label style="flex:2"><span id="tArchivoTxt">Archivo</span><input id="tArchivo" type="file"></label>
+          <label style="flex:2"><span id="tArchivoTxt">Archivos (podés elegir varios)</span><input id="tArchivo" type="file" multiple></label>
           <button class="btn" id="bTrabajo" onclick="subirTrabajo()">Subir</button>
           <button class="btn sec oculto" id="bCancelarT" onclick="modoTrabajo(null)">Cancelar</button>
         </div>
@@ -249,8 +252,8 @@
 </div>
 
 <script>
-let token = null, D = null, ADM = null, TRAB = [], CONS = [], EDC = null, EDT = null, CORR = null, EDITA = null;
-const MAX_MB = 25;
+let token = null, D = null, ADM = null, TRAB = [], CONS = [], EDC = null, EDT = null, OCUPADO = false, CORR = null, EDITA = null;
+const MAX_MB = 25, MAX_ARCHIVOS = 20;
 const NOMBRE_ROL = { ADMINISTRADOR:'Administrador', DIRECTIVO:'Directivo', DISCIPLINAR:'Profesor disciplinar', COORDINADOR:'Coordinador de sede', AREAL:'Docente areal' };
 
 // ---------- utilidades
@@ -305,9 +308,8 @@ function enlazarAnioMateria(selAnio, selMateria, conTodos) {
   const actualizar = () => opciones(selMateria, materiasDe($(selAnio).value), conTodos, 'Todas');
   $(selAnio).onchange = actualizar; actualizar();
 }
-function leerArchivo(input) {
+function leerArchivo(f) {
   return new Promise((ok, mal) => {
-    const f = $(input).files[0];
     if (!f) return mal(new Error('Elegí un archivo.'));
     if (f.size > MAX_MB * 1024 * 1024) return mal(new Error('El archivo supera los ' + MAX_MB + ' MB.'));
     const r = new FileReader();
@@ -384,7 +386,7 @@ async function entrar() {
   enlazarAnioMateria('ftAnio', 'ftMateria', true);
   $('ftCorreccion').value = $('ftAlumno').value = ''; cerrarCorreccion();
 
-  modoConsigna(null); modoTrabajo(null);
+  OCUPADO = false; modoConsigna(null); modoTrabajo(null);
   abrir(tabs.some(t => t[0] === pestana) ? pestana : 'consignas');
 }
 function abrir(t) {
@@ -402,12 +404,59 @@ function abrir(t) {
 // El mismo formulario sirve para subir y para editar: con un registro pasa a modo edición, con null vuelve a subir.
 function modoEdicion(p, boton, cancelar, r, tituloEditar, tituloSubir) {
   $(p + 'Titulo').textContent = r ? tituloEditar : tituloSubir;
-  $(p + 'ArchivoTxt').textContent = r ? 'Cambiar archivo (opcional)' : 'Archivo';
-  $(p + 'Actual').textContent = r ? 'Archivo actual: ' + r.archivo + '. Si no elegís otro, queda el mismo.' : '';
+  $(p + 'ArchivoTxt').textContent = r ? 'Agregar archivos (opcional)' : 'Archivos (podés elegir varios)';
+  $(p + 'Actual').innerHTML = r ? 'Archivos que ya tiene. Marcá los que quieras quitar:' +
+    r.archivos.map(a => '<label><input type="checkbox" value="' + esc(a.id) + '"><span>' + esc(a.nombre) + '</span></label>').join('') : '';
   $(p + 'Archivo').value = '';
   $(boton).textContent = r ? 'Guardar cambios' : 'Subir';
-  $(boton).disabled = false;
+  $(boton).disabled = $(cancelar).disabled = false;
   $(cancelar).classList.toggle('oculto', !r);
+}
+function editar(hoja, id) {
+  if (OCUPADO) return alert('Esperá a que termine la subida.');
+  if (hoja === 'Consignas') modoConsigna(CONS.find(x => x.id === id)); else modoTrabajo(TRAB.find(x => x.id === id));
+}
+/** Sube o edita con todos los archivos elegidos, uno por pedido. Si se corta a la mitad, deja abierta la edición para completar. */
+async function enviar(p, hoja, boton, cancelar, av, id, datos) {
+  const consigna = hoja === 'Consignas', modo = consigna ? modoConsigna : modoTrabajo, cargar = consigna ? cargarConsignas : cargarTrabajos;
+  const files = [...$(p + 'Archivo').files];
+  const casillas = [...$(p + 'Actual').querySelectorAll('input')], quitar = casillas.filter(c => c.checked).map(c => c.value);
+  let reg = null, hechos = 0;
+  limpiarAviso(av);
+  try {
+    if (!id && !files.length) throw new Error('Elegí al menos un archivo.');
+    const grande = files.find(f => f.size > MAX_MB * 1024 * 1024);
+    if (grande) throw new Error('"' + grande.name + '" supera los ' + MAX_MB + ' MB. No se subió nada.');
+    if (casillas.length + files.length > MAX_ARCHIVOS) throw new Error('Se pueden tener hasta ' + MAX_ARCHIVOS + ' archivos juntos.');
+    if (id && quitar.length === casillas.length && !files.length) throw new Error('Tiene que quedar al menos un archivo. Para borrar todo, usá Eliminar.');
+    OCUPADO = true; $(boton).disabled = $(cancelar).disabled = true;
+    const progreso = () => aviso(av, 'Subiendo' + (files.length > 1 ? ' archivo ' + (hechos + 1) + ' de ' + files.length : '') + '… No cierres la página.', 'exito');
+    let r;
+    if (id) { aviso(av, 'Guardando…', 'exito'); r = await api(consigna ? 'editarConsigna' : 'editarTrabajo', token, id, datos); reg = id; }
+    else { progreso(); r = await api(consigna ? 'subirConsigna' : 'subirTrabajo', token, { ...datos, archivo: await leerArchivo(files[0]) }); reg = r.id; hechos = 1; }
+    while (hechos < files.length) { progreso(); r = await api('agregarArchivo', token, hoja, reg, await leerArchivo(files[hechos])); hechos++; }
+    for (const q of quitar) await api('quitarArchivo', token, hoja, reg, q);
+    modo(null);
+    aviso(av, (id ? 'Cambios guardados' : (consigna ? 'Entrega subida' : 'Trabajo subido') + (files.length > 1 ? ' con ' + files.length + ' archivos' : '')) +
+      (r && r.estado ? ' (' + r.estado + ')' : '') + '.', 'exito');
+    cargar();
+  } catch (e) {
+    if (reg) {
+      const x = await api(consigna ? 'listarConsignas' : 'listarTrabajos', token, {}).then(l => l.find(y => y.id === reg), () => null);
+      if (x) modo(x);
+      cargar();
+      aviso(av, e.message + (hechos < files.length ? ' Se subieron ' + hechos + ' de ' + files.length + ' archivos. Elegí acá los que faltan (desde "' + files[hechos].name + '") y guardá.' : ' Revisá los archivos y volvé a guardar.'));
+    } else aviso(av, e.message);
+  }
+  OCUPADO = false; $(boton).disabled = $(cancelar).disabled = false;
+}
+window.addEventListener('beforeunload', e => { if (OCUPADO) e.preventDefault(); });
+function listaArchivos(hoja, r) {
+  return r.archivos.map(a => '<button class="enlace" title="Descargar" onclick="bajar(\'' + hoja + '\',\'' + esc(r.id) + '\',this,\'' + esc(a.id) + '\')">' + esc(a.nombre) + '</button>').join('');
+}
+function botonBajar(hoja, r) {
+  const n = r.archivos.length;
+  return '<button class="btn chico" onclick="bajarTodo(\'' + hoja + '\',\'' + esc(r.id) + '\',this)">' + (n > 1 ? 'Descargar los ' + n : 'Descargar') + '</button> ';
 }
 function modoConsigna(c) {
   EDC = c ? c.id : null; limpiarAviso('avConsigna');
@@ -426,20 +475,9 @@ function modoTrabajo(t) {
   $('tAnio').value = t.anio; $('tAnio').onchange(); $('tMateria').value = t.materia;
   $('subirTrabajo').scrollIntoView({ block: 'center' });
 }
-async function subirConsigna() {
-  const id = EDC;
-  limpiarAviso('avConsigna'); $('bConsigna').disabled = true;
-  try {
-    const archivo = id && !$('cArchivo').files[0] ? null : await leerArchivo('cArchivo');
-    const datos = { tipo: $('cTipo').value, entrega: $('cEntrega').value, anio: $('cAnio').value,
-      materia: $('cMateria').value, obs: $('cObs').value, archivo };
-    aviso('avConsigna', id ? 'Guardando…' : 'Subiendo…', 'exito');
-    if (id) await api('editarConsigna', token, id, datos); else await api('subirConsigna', token, datos);
-    if (EDC === id) modoConsigna(null);
-    aviso('avConsigna', id ? 'Cambios guardados.' : 'Entrega subida correctamente.', 'exito');
-    cargarConsignas();
-  } catch (e) { aviso('avConsigna', e.message); }
-  $('bConsigna').disabled = false;
+function subirConsigna() {
+  return enviar('c', 'Consignas', 'bConsigna', 'bCancelarC', 'avConsigna', EDC, { tipo: $('cTipo').value, entrega: $('cEntrega').value,
+    anio: $('cAnio').value, materia: $('cMateria').value, obs: $('cObs').value });
 }
 async function cargarConsignas() {
   limpiarAviso('avListaC');
@@ -449,29 +487,18 @@ async function cargarConsignas() {
     CONS = l;
     $('listaConsignas').innerHTML = l.length ? '<table><tr><th>Fecha</th><th>Tipo</th><th>Entrega</th><th>Curso</th><th>Materia</th><th>Archivo</th><th>Obs.</th><th>Subió</th><th></th></tr>' +
       l.map(c => '<tr><td>' + esc(c.fecha) + '</td><td>' + esc(c.tipo) + '</td><td class="centro">' + esc(c.entrega) + '</td><td>' + esc(c.anio) +
-        '</td><td>' + esc(c.materia) + '</td><td>' + esc(c.archivo) + '</td><td>' + esc(c.obs) + '</td><td>' + esc(c.email) + '</td><td><div class="acciones">' +
-        '<button class="btn chico" onclick="bajar(\'Consignas\',\'' + esc(c.id) + '\',this)">Descargar</button> ' +
-        (c.editable ? '<button class="btn sec chico" onclick="modoConsigna(CONS.find(x => x.id === \'' + esc(c.id) + '\'))">Editar</button> ' : '') +
+        '</td><td>' + esc(c.materia) + '</td><td>' + listaArchivos('Consignas', c) + '</td><td>' + esc(c.obs) + '</td><td>' + esc(c.email) + '</td><td><div class="acciones">' +
+        botonBajar('Consignas', c) +
+        (c.editable ? '<button class="btn sec chico" onclick="editar(\'Consignas\',\'' + esc(c.id) + '\')">Editar</button> ' : '') +
         (c.borrable ? '<button class="btn chico peligro" onclick="borrar(\'Consignas\',\'' + esc(c.id) + '\')">Eliminar</button>' : '') + '</div></td></tr>').join('') + '</table>'
       : '<div class="cargando">No hay entregas para mostrar.</div>';
   } catch (e) { $('listaConsignas').innerHTML = ''; aviso('avListaC', e.message); }
 }
 
 // ---------- trabajos
-async function subirTrabajo() {
-  const id = EDT;
-  limpiarAviso('avTrabajo'); $('bTrabajo').disabled = true;
-  try {
-    const archivo = id && !$('tArchivo').files[0] ? null : await leerArchivo('tArchivo');
-    const datos = { sede: $('tSede').value, entrega: $('tEntrega').value, anio: $('tAnio').value,
-      materia: $('tMateria').value, alumno: $('tAlumno').value, archivo };
-    aviso('avTrabajo', id ? 'Guardando…' : 'Subiendo…', 'exito');
-    const estado = id ? await api('editarTrabajo', token, id, datos) : await api('subirTrabajo', token, datos);
-    if (EDT === id) modoTrabajo(null);
-    aviso('avTrabajo', (id ? 'Cambios guardados (' : 'Trabajo subido (') + estado + ').', 'exito');
-    cargarTrabajos();
-  } catch (e) { aviso('avTrabajo', e.message); }
-  $('bTrabajo').disabled = false;
+function subirTrabajo() {
+  return enviar('t', 'Trabajos', 'bTrabajo', 'bCancelarT', 'avTrabajo', EDT, { sede: $('tSede').value, entrega: $('tEntrega').value,
+    anio: $('tAnio').value, materia: $('tMateria').value, alumno: $('tAlumno').value });
 }
 async function cargarTrabajos() {
   limpiarAviso('avListaT');
@@ -483,10 +510,10 @@ async function cargarTrabajos() {
     $('listaTrabajos').innerHTML = l.length ? '<div class="cargando">' + l.length + (l.length === 1 ? ' trabajo' : ' trabajos') + ' · ' + faltan + ' sin corregir</div>' +
       '<table><tr><th>Fecha</th><th>Sede</th><th>Entrega</th><th>Curso</th><th>Materia</th><th>Alumno/a</th><th>Estado</th><th>Corrección</th><th>Subió</th><th></th></tr>' +
       l.map(t => '<tr><td>' + esc(t.fecha) + '</td><td>' + esc(t.sede) + (t.periodo === 'Especial' ? '<div class="leyenda" style="margin-top:2px">Período Especial</div>' : '') + '</td><td class="centro">' + esc(t.entrega) + '</td><td>' + esc(t.anio) +
-        '</td><td>' + esc(t.materia) + '</td><td>' + esc(t.alumno) + '</td><td class="' + (t.estado === 'Tarde' ? 'tarde' : t.estado === 'A tiempo' ? 'ok' : '') + '">' + esc(t.estado) +
-        '</td><td>' + celdaCorreccion(t) + '</td><td>' + esc(t.email) + '</td><td><div class="acciones"><button class="btn chico" onclick="bajar(\'Trabajos\',\'' + esc(t.id) + '\',this)">Descargar</button> ' +
+        '</td><td>' + esc(t.materia) + '</td><td>' + esc(t.alumno) + (t.archivos.length > 1 ? '<div style="font-size:12px;min-width:170px">' + listaArchivos('Trabajos', t) + '</div>' : '') + '</td><td class="' + (t.estado === 'Tarde' ? 'tarde' : t.estado === 'A tiempo' ? 'ok' : '') + '">' + esc(t.estado) +
+        '</td><td>' + celdaCorreccion(t) + '</td><td>' + esc(t.email) + '</td><td><div class="acciones">' + botonBajar('Trabajos', t) +
         (t.corregible ? '<button class="btn sec chico" onclick="abrirCorreccion(\'' + esc(t.id) + '\')">' + (t.corregido ? 'Cambiar nota' : 'Corregir') + '</button> ' : '') +
-        (t.editable ? '<button class="btn sec chico" onclick="modoTrabajo(TRAB.find(x => x.id === \'' + esc(t.id) + '\'))">Editar</button> ' : '') +
+        (t.editable ? '<button class="btn sec chico" onclick="editar(\'Trabajos\',\'' + esc(t.id) + '\')">Editar</button> ' : '') +
         (t.borrable ? '<button class="btn chico peligro" onclick="borrar(\'Trabajos\',\'' + esc(t.id) + '\')">Eliminar</button>' : '') + '</div></td></tr>').join('') + '</table>'
       : '<div class="cargando">No hay trabajos que coincidan con la búsqueda.</div>';
   } catch (e) { $('listaTrabajos').innerHTML = ''; aviso('avListaT', e.message); }
@@ -515,7 +542,7 @@ async function guardarCorreccion() {
   const id = CORR;
   limpiarAviso('avCorregir'); $('bCorregir').disabled = true;
   try {
-    const archivo = $('kArchivo').files[0] ? await leerArchivo('kArchivo') : null;
+    const archivo = $('kArchivo').files[0] ? await leerArchivo($('kArchivo').files[0]) : null;
     aviso('avCorregir', 'Guardando…', 'exito');
     await api('corregirTrabajo', token, id, { nota: $('kNota').value, comentario: $('kComentario').value, archivo });
     if (CORR === id) cerrarCorreccion();
@@ -526,19 +553,28 @@ async function guardarCorreccion() {
 }
 
 // ---------- descargar / eliminar
-async function bajar(hoja, id, btn) {
+async function bajarTodo(hoja, id, btn) {
+  const r = (hoja === 'Consignas' ? CONS : TRAB).find(x => x.id === id);
+  for (const a of r.archivos) if (!await bajar(hoja, id, btn, a.id)) return;
+}
+async function bajar(hoja, id, btn, fileId) {
+  let bien = false;
   btn.disabled = true; const txt = btn.textContent; btn.textContent = 'Bajando…';
   try {
-    const f = await api('descargar', token, hoja, id);
+    const f = await api('descargar', token, hoja, id, fileId || '');
     const bytes = Uint8Array.from(atob(f.base64), c => c.charCodeAt(0));
     const url = URL.createObjectURL(new Blob([bytes], { type: f.mime }));
     const a = document.createElement('a'); a.href = url; a.download = f.nombre; document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 5000);
+    bien = true;
   } catch (e) { alert(e.message); }
   btn.disabled = false; btn.textContent = txt;
+  return bien;
 }
 async function borrar(hoja, id) {
-  if (!confirm('¿Eliminar este archivo? Se mueve a la papelera del Drive de la escuela.')) return;
+  if (OCUPADO) return alert('Esperá a que termine la subida.');
+  const n = (hoja === 'Consignas' ? CONS : TRAB).find(x => x.id === id).archivos.length;
+  if (!confirm((n > 1 ? '¿Eliminar los ' + n + ' archivos? Se mueven' : '¿Eliminar este archivo? Se mueve') + ' a la papelera del Drive de la escuela.')) return;
   try {
     await api('eliminar', token, hoja, id);
     if (EDC === id) modoConsigna(null);

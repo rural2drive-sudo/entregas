@@ -62,6 +62,19 @@
   .enlace { display:block; font:inherit; text-align:left; background:none; border:0; padding:2px 0; color:var(--azul2); text-decoration:underline; cursor:pointer; overflow-wrap:anywhere; }
   .leyenda label { display:flex; flex-direction:row; align-items:center; gap:6px; margin-top:6px; overflow-wrap:anywhere; }
   .leyenda label input { width:auto; min-width:0; flex:none; }
+  .visor { position:fixed; inset:0; z-index:50; background:#1b2430; display:flex; flex-direction:column; }
+  .visor.oculto { display:none; }
+  .visorBarra { display:flex; flex-wrap:wrap; gap:8px; align-items:center; padding:8px 12px; background:var(--azul); color:#fff; }
+  .visorBarra span { flex:1; min-width:150px; font-size:14px; overflow-wrap:anywhere; }
+  #vCuerpo { flex:1; min-height:0; overflow:auto; text-align:center; color:#fff; -webkit-overflow-scrolling:touch; }
+  #vCuerpo iframe { width:100%; height:100%; border:0; display:block; background:#fff; }
+  #vCuerpo img { max-width:100%; display:block; margin:0 auto; background:#fff; }
+  #vCuerpo img.entera { max-height:100%; cursor:zoom-in; }
+  #vCuerpo video { max-width:100%; max-height:100%; }
+  #vCuerpo audio { width:min(500px,90%); margin-top:40px; }
+  #vCuerpo canvas { display:block; margin:8px auto; background:#fff; }
+  #vCuerpo pre { text-align:left; white-space:pre-wrap; overflow-wrap:anywhere; background:#fff; color:#1b2430; margin:0; padding:16px; min-height:100%; box-sizing:border-box; }
+  #vCuerpo p { padding:40px 20px; margin:0; }
   .leyenda { font-size:12px; color:var(--gris); margin-top:8px; }
 </style>
 </head>
@@ -251,6 +264,17 @@
   </main>
 </div>
 
+<div class="visor oculto" id="visor" role="dialog" aria-modal="true" aria-label="Ver archivo">
+  <div class="visorBarra">
+    <span id="vNombre"></span>
+    <button class="btn sec chico" id="vAnt" onclick="mostrar(VISOR.i - 1)">‹ Anterior</button>
+    <button class="btn sec chico" id="vSig" onclick="mostrar(VISOR.i + 1)">Siguiente ›</button>
+    <button class="btn sec chico" id="vBajar" onclick="bajarDelVisor(this)">Descargar</button>
+    <button class="btn chico peligro" id="vCerrar" onclick="cerrarVisor()">Cerrar</button>
+  </div>
+  <div id="vCuerpo"></div>
+</div>
+
 <script>
 let token = null, D = null, ADM = null, TRAB = [], CONS = [], EDC = null, EDT = null, OCUPADO = false, CORR = null, EDITA = null;
 const PARTE = 4 * 1024 * 1024, MAX_ARCHIVOS = 20; // PARTE debe ser múltiplo de 256 KB (lo exige Google)
@@ -358,6 +382,7 @@ $('formLogin').onsubmit = async ev => {
   $('bLogin').disabled = false;
 };
 function cerrarSesion(msg) {
+  quitarVisor();
   guardarToken(null); guardarPestana(null); D = null; $('bLogin').disabled = false;
   $('app').classList.add('oculto'); $('login').classList.remove('oculto');
   if (msg) aviso('avLogin', msg);
@@ -477,11 +502,12 @@ async function enviar(p, hoja, boton, cancelar, av, id, datos) {
 }
 window.addEventListener('beforeunload', e => { if (OCUPADO) e.preventDefault(); });
 function listaArchivos(hoja, r) {
-  return r.archivos.map(a => '<button class="enlace" title="Descargar" onclick="bajar(\'' + hoja + '\',\'' + esc(r.id) + '\',this,\'' + esc(a.id) + '\')">' + esc(a.nombre) + '</button>').join('');
+  return r.archivos.map((a, i) => '<button class="enlace" title="Ver" onclick="ver(\'' + hoja + '\',\'' + esc(r.id) + '\',' + i + ')">' + esc(a.nombre) + '</button>').join('');
 }
 function botonBajar(hoja, r) {
   const n = r.archivos.length;
-  return '<button class="btn chico" onclick="bajarTodo(\'' + hoja + '\',\'' + esc(r.id) + '\',this)">' + (n > 1 ? 'Descargar los ' + n : 'Descargar') + '</button> ';
+  return '<button class="btn chico" onclick="ver(\'' + hoja + '\',\'' + esc(r.id) + '\',0)">Ver</button> ' +
+    '<button class="btn sec chico" onclick="bajarTodo(\'' + hoja + '\',\'' + esc(r.id) + '\',this)">' + (n > 1 ? 'Descargar los ' + n : 'Descargar') + '</button> ';
 }
 function modoConsigna(c) {
   EDC = c ? c.id : null; limpiarAviso('avConsigna');
@@ -550,7 +576,7 @@ function celdaCorreccion(t) {
   return '<div class="ok">' + (t.nota ? 'Nota: ' + esc(t.nota) : 'Corregido') + '</div>' +
     (t.comentario ? '<div style="white-space:pre-wrap;min-width:160px">' + esc(t.comentario) + '</div>' : '') +
     '<div class="leyenda" style="margin-top:2px">' + esc(t.corregido) + '</div>' +
-    (t.archivoCorr ? '<button class="btn sec chico" onclick="bajar(\'Correcciones\',\'' + esc(t.id) + '\',this)">Bajar corregido</button>' : '');
+    (t.archivoCorr ? '<button class="btn chico" onclick="ver(\'Correcciones\',\'' + esc(t.id) + '\',0)">Ver corregido</button> <button class="btn sec chico" onclick="bajar(\'Correcciones\',\'' + esc(t.id) + '\',this)">Bajar corregido</button>' : '');
 }
 function abrirCorreccion(id) {
   const t = TRAB.find(x => x.id === id);
@@ -582,21 +608,153 @@ async function bajarTodo(hoja, id, btn) {
   const r = (hoja === 'Consignas' ? CONS : TRAB).find(x => x.id === id);
   for (const a of r.archivos) if (!await bajar(hoja, id, btn, a.id)) return;
 }
+const aBytes = b64 => Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+/** Trae el archivo, de a partes si es grande. `avance` recibe el porcentaje; si devuelve false, se corta. */
+async function traer(hoja, id, fileId, para, avance) {
+  const partes = []; let f, van = 0, fallos = 0;
+  do {
+    try { f = await api('descargar', token, hoja, id, fileId || '', van, para === 'ver'); }
+    catch (e) { if (!van || ++fallos > 5) throw e; await new Promise(r => setTimeout(r, 2000 * fallos)); continue; }
+    const bytes = aBytes(f.base64);
+    partes.push(bytes); van += bytes.length; fallos = 0;
+    if (van < f.tam && avance(Math.floor(van / f.tam * 100)) === false) throw new Error('Cancelado.');
+  } while (van < f.tam);
+  return { nombre: f.nombre, blob: new Blob(partes, { type: f.mime }) };
+}
+function guardarBlob(nombre, blob) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href = url; a.download = nombre; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+
+// ---------- visor: muestra el archivo en la página, sin descargarlo
+let VISOR = null;
+const TIPOS_VISTA = { pdf: /\.pdf$/i, foto: /\.(jpe?g|jfif|png|gif|webp|bmp|svg|avif)$/i, video: /\.(mp4|m4v|webm|mov|3gp)$/i,
+  audio: /\.(mp3|m4a|aac|ogg|opus|oga|wav)$/i, texto: /\.(txt|csv|md)$/i, oficina: /\.(docx?|odt|rtf|xlsx?|ods|pptx?|odp)$/i };
+function ver(hoja, id, i) {
+  const r = (hoja === 'Consignas' ? CONS : TRAB).find(x => x.id === id);
+  if (!r) return;
+  quitarVisor();
+  VISOR = { hoja, id, lista: hoja === 'Correcciones' ? [{ id: '', nombre: r.archivoCorr }] : r.archivos, i: 0, turno: 0, listos: {}, url: null, ojo: null, foco: document.activeElement };
+  $('visor').classList.remove('oculto'); document.body.style.overflow = 'hidden'; $('vCerrar').focus();
+  try { history.pushState({ visor: 1 }, ''); } catch (e) {} // así el botón Atrás del celular cierra el visor y no la página
+  mostrar(i);
+}
+function cerrarVisor() { if (history.state && history.state.visor) history.back(); else quitarVisor(); }
+function quitarVisor() {
+  if (!VISOR) return;
+  const foco = VISOR.foco;
+  limpiarVisor(); VISOR = null;
+  $('visor').classList.add('oculto'); document.body.style.overflow = '';
+  if (foco && foco.isConnected) foco.focus();
+}
+function limpiarVisor() {
+  if (VISOR.ojo) VISOR.ojo.disconnect();
+  if (VISOR.url) URL.revokeObjectURL(VISOR.url);
+  VISOR.ojo = VISOR.url = null; $('vCuerpo').innerHTML = '';
+}
+window.addEventListener('popstate', quitarVisor);
+window.addEventListener('keydown', e => {
+  if (!VISOR) return;
+  if (e.key === 'Escape') cerrarVisor();
+  else if (e.key === 'ArrowLeft' && VISOR.i > 0) mostrar(VISOR.i - 1);
+  else if (e.key === 'ArrowRight' && VISOR.i < VISOR.lista.length - 1) mostrar(VISOR.i + 1);
+});
+function mensajeVisor(t) { const p = document.createElement('p'); p.textContent = t; $('vCuerpo').replaceChildren(p); }
+async function mostrar(i) {
+  const v = VISOR, a = v.lista[i], n = v.lista.length, turno = ++v.turno, sigue = () => VISOR === v && v.turno === turno;
+  limpiarVisor(); v.i = i;
+  $('vNombre').textContent = (n > 1 ? (i + 1) + ' de ' + n + ' · ' : '') + a.nombre;
+  $('vAnt').classList.toggle('oculto', n < 2); $('vSig').classList.toggle('oculto', n < 2);
+  $('vAnt').disabled = i === 0; $('vSig').disabled = i === n - 1;
+  const tipo = Object.keys(TIPOS_VISTA).find(k => TIPOS_VISTA[k].test(a.nombre));
+  if (!tipo) return mensajeVisor('Este tipo de archivo no se puede ver acá. Tocá Descargar para abrirlo.');
+  try {
+    if (!v.listos[i]) {
+      mensajeVisor(tipo === 'oficina' ? 'Preparando la vista previa… Puede tardar unos segundos.' : 'Cargando…');
+      const listo = tipo === 'oficina'
+        ? new Blob([aBytes((await api('verComoPdf', token, v.hoja, v.id, a.id)).base64)])
+        : (await traer(v.hoja, v.id, a.id, 'ver', pct => { if (!sigue()) return false; mensajeVisor('Cargando ' + pct + '%…'); })).blob;
+      if (VISOR === v) v.listos[i] = listo;
+    }
+    if (sigue()) await pintar(tipo, v.listos[i], sigue);
+  } catch (e) { if (sigue()) mensajeVisor(e.message); }
+}
+// El tipo lo fija la página según la extensión: un archivo subido nunca se abre como página web.
+async function pintar(tipo, blob, sigue) {
+  const cuerpo = $('vCuerpo'), falla = () => { if (sigue()) mensajeVisor('El navegador no puede mostrar este archivo. Tocá Descargar para abrirlo.'); };
+  if (tipo === 'texto') {
+    const t = await blob.text(); if (!sigue()) return;
+    const pre = document.createElement('pre'); pre.textContent = t; cuerpo.replaceChildren(pre); return;
+  }
+  if (tipo === 'pdf' || tipo === 'oficina') {
+    if (!navigator.pdfViewerEnabled || matchMedia('(pointer:coarse)').matches) return pintarPdf(blob, sigue);
+    const f = document.createElement('iframe'); f.title = 'Archivo';
+    VISOR.url = URL.createObjectURL(new Blob([blob], { type: 'application/pdf' }));
+    f.src = VISOR.url + '#navpanes=0'; // sin la columna de miniaturas
+    cuerpo.replaceChildren(f); return;
+  }
+  const el = document.createElement(tipo === 'foto' ? 'img' : tipo);
+  if (tipo === 'foto') { el.alt = ''; el.className = 'entera'; el.title = 'Tocá para agrandar o achicar'; el.onclick = () => el.classList.toggle('entera'); }
+  else { el.controls = true; el.setAttribute('playsinline', ''); }
+  el.onerror = falla;
+  el.src = VISOR.url = URL.createObjectURL(VISOR.lista[VISOR.i].nombre.match(/\.svg$/i) ? new Blob([blob], { type: 'image/svg+xml' }) : blob);
+  cuerpo.replaceChildren(el);
+}
+// Los celulares no muestran PDF dentro de una página: ahí se dibuja hoja por hoja con pdf.js (Mozilla).
+const PDFJS = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
+let pdfJs = null;
+function cargarPdfJs() {
+  return pdfJs || (pdfJs = new Promise((ok, mal) => {
+    const s = document.createElement('script');
+    s.src = PDFJS + 'pdf.min.js'; s.integrity = 'sha384-/1qUCSGwTur9vjf/z9lmu/eCUYbpOTgSjmpbMQZ1/CtX2v/WcAIKqRv+U1DUCG6e'; s.crossOrigin = 'anonymous';
+    s.onload = () => { pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS + 'pdf.worker.min.js'; ok(pdfjsLib); };
+    s.onerror = () => { pdfJs = null; mal(new Error('No se pudo cargar el visor. Revisá tu conexión o tocá Descargar.')); };
+    document.head.appendChild(s);
+  }));
+}
+async function pintarPdf(blob, sigue) {
+  const lib = await cargarPdfJs(), cuerpo = $('vCuerpo');
+  let doc;
+  try { doc = await lib.getDocument({ data: await blob.arrayBuffer(), isEvalSupported: false }).promise; }
+  catch (e) { throw new Error('No se pudo mostrar el PDF (puede tener clave o estar dañado). Tocá Descargar para abrirlo.'); }
+  if (!sigue()) return doc.destroy();
+  const ancho = Math.min(cuerpo.clientWidth - 16, 1000), nitidez = Math.min(window.devicePixelRatio || 1, 2), hojas = new Map();
+  cuerpo.innerHTML = '';
+  // Solo se dibujan las hojas cercanas a la pantalla, para no llenar la memoria del celular.
+  const ojo = VISOR.ojo = new IntersectionObserver(l => l.forEach(async x => {
+    const h = hojas.get(x.target);
+    h.cerca = x.isIntersecting;
+    if (!h.cerca) { if (h.lista) { x.target.width = x.target.height = 0; h.lista = false; } return; }
+    if (h.lista || h.dibujando) return;
+    h.dibujando = true;
+    try {
+      const vp = h.p.getViewport({ scale: ancho / h.p.getViewport({ scale: 1 }).width * nitidez });
+      x.target.width = vp.width; x.target.height = vp.height;
+      await h.p.render({ canvasContext: x.target.getContext('2d'), viewport: vp }).promise;
+      h.lista = true;
+    } catch (e) {}
+    h.dibujando = false;
+  }), { root: cuerpo, rootMargin: '800px' });
+  for (let n = 1; n <= doc.numPages; n++) {
+    const p = await doc.getPage(n); if (!sigue()) return doc.destroy();
+    const c = document.createElement('canvas'), t = p.getViewport({ scale: 1 });
+    c.width = c.height = 0; c.style.width = ancho + 'px'; c.style.height = ancho * t.height / t.width + 'px';
+    hojas.set(c, { p }); cuerpo.appendChild(c); ojo.observe(c);
+  }
+}
+function bajarDelVisor(btn) {
+  const v = VISOR, a = v.lista[v.i];
+  if (v.listos[v.i] && !TIPOS_VISTA.oficina.test(a.nombre)) return guardarBlob(a.nombre, v.listos[v.i]); // ya está en la página
+  return bajar(v.hoja, v.id, btn, a.id);
+}
+
 async function bajar(hoja, id, btn, fileId) {
   let bien = false;
   btn.disabled = true; const txt = btn.textContent; btn.textContent = 'Bajando…';
   try {
-    const partes = []; let f, van = 0, fallos = 0;
-    do {
-      try { f = await api('descargar', token, hoja, id, fileId || '', van); }
-      catch (e) { if (!van || ++fallos > 5) throw e; await new Promise(r => setTimeout(r, 2000 * fallos)); continue; }
-      const bytes = Uint8Array.from(atob(f.base64), c => c.charCodeAt(0));
-      partes.push(bytes); van += bytes.length; fallos = 0;
-      if (van < f.tam) btn.textContent = 'Bajando ' + Math.floor(van / f.tam * 100) + '%…';
-    } while (van < f.tam);
-    const url = URL.createObjectURL(new Blob(partes, { type: f.mime }));
-    const a = document.createElement('a'); a.href = url; a.download = f.nombre; document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 5000);
+    const f = await traer(hoja, id, fileId, 'bajar', pct => { btn.textContent = 'Bajando ' + pct + '%…'; });
+    guardarBlob(f.nombre, f.blob);
     bien = true;
   } catch (e) { alert(e.message); }
   btn.disabled = false; btn.textContent = txt;

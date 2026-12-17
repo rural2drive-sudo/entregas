@@ -306,6 +306,9 @@ function leerArchivo(input) {
     r.readAsDataURL(f);
   });
 }
+// Última pestaña abierta: al recargar la página se vuelve a ella y no a Entregas.
+let pestana = null; try { pestana = sessionStorage.getItem('tab'); } catch (e) {}
+function guardarPestana(t) { pestana = t; try { t ? sessionStorage.setItem('tab', t) : sessionStorage.removeItem('tab'); } catch (e) {} }
 function guardarToken(t) { token = t; try { t ? sessionStorage.setItem('tk', t) : sessionStorage.removeItem('tk'); } catch (e) {} }
 
 // ---------- sesión
@@ -314,13 +317,13 @@ $('formLogin').onsubmit = async ev => {
   limpiarAviso('avLogin'); $('bLogin').disabled = true;
   try {
     const r = await api('login', $('lEmail').value, $('lClave').value);
-    guardarToken(r.token); $('lClave').value = '';
+    guardarToken(r.token); guardarPestana(null); $('lClave').value = '';
     await entrar();
   } catch (e) { aviso('avLogin', e.message); }
   $('bLogin').disabled = false;
 };
 function cerrarSesion(msg) {
-  guardarToken(null); D = null;
+  guardarToken(null); guardarPestana(null); D = null; $('bLogin').disabled = false;
   $('app').classList.add('oculto'); $('login').classList.remove('oculto');
   if (msg) aviso('avLogin', msg);
 }
@@ -371,9 +374,10 @@ async function entrar() {
   enlazarAnioMateria('ftAnio', 'ftMateria', true);
   $('ftCorreccion').value = $('ftAlumno').value = ''; cerrarCorreccion();
 
-  abrir('consignas');
+  abrir(tabs.some(t => t[0] === pestana) ? pestana : 'consignas');
 }
 function abrir(t) {
+  guardarPestana(t);
   document.querySelectorAll('.tab').forEach(s => s.classList.add('oculto'));
   $('t-' + t).classList.remove('oculto');
   $('nav').querySelectorAll('button').forEach(b => b.classList.toggle('activo', b.dataset.t === t));
@@ -622,7 +626,10 @@ async function cambiarClave() {
 // ---------- retomar sesión si la página se recarga
 (async () => {
   let t = null; try { t = sessionStorage.getItem('tk'); } catch (e) {}
-  if (t) { token = t; try { await entrar(); } catch (e) { cerrarSesion(); } }
+  if (!t) return;
+  token = t; $('bLogin').disabled = true; aviso('avLogin', 'Retomando tu sesión…', 'exito');
+  try { await entrar(); limpiarAviso('avLogin'); } catch (e) { limpiarAviso('avLogin'); cerrarSesion(); }
+  $('bLogin').disabled = false;
 })();
 </script>
 </body>

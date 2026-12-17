@@ -226,12 +226,12 @@
 
     <!-- MI CLAVE -->
     <section id="t-clave" class="tab oculto">
-      <form class="tarjeta" style="max-width:420px" onsubmit="cambiarClave(); return false">
-        <h2>Cambiar mi clave</h2>
+      <form class="tarjeta" style="max-width:420px;margin:6vh auto;padding:26px" onsubmit="cambiarClave(); return false">
+        <h2 style="text-align:center;font-size:18px">Cambiar mi clave</h2>
         <label>Clave actual<input id="kActual" type="password" autocomplete="current-password"></label>
         <label style="margin-top:10px">Clave nueva (mínimo 6 caracteres)<input id="kNueva" type="password" autocomplete="new-password"></label>
         <label style="margin-top:10px">Repetir clave nueva<input id="kNueva2" type="password" autocomplete="new-password"></label>
-        <button class="btn" style="margin-top:12px" type="submit">Guardar</button>
+        <button class="btn" style="margin-top:16px;width:100%" type="submit">Guardar</button>
         <div id="avClave" class="aviso"></div>
       </form>
     </section>

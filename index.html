@@ -62,6 +62,10 @@
   .enlace { display:block; font:inherit; text-align:left; background:none; border:0; padding:2px 0; color:var(--azul2); text-decoration:underline; cursor:pointer; overflow-wrap:anywhere; }
   .leyenda label { display:flex; flex-direction:row; align-items:center; gap:6px; margin-top:6px; overflow-wrap:anywhere; }
   .leyenda label input { width:auto; min-width:0; flex:none; }
+  .archivo { display:flex; align-items:center; gap:6px; }
+  .archivo .enlace { flex:1; }
+  .archivo .btn { padding:2px 8px; font-size:12px; flex:none; }
+  .todas { display:flex; flex-wrap:wrap; align-items:center; gap:10px; padding:8px 0; color:var(--gris); font-size:13px; }
   .visor { position:fixed; inset:0; z-index:50; background:#1b2430; display:flex; flex-direction:column; }
   .visor.oculto { display:none; }
   .visorBarra { display:flex; flex-wrap:wrap; gap:8px; align-items:center; padding:8px 12px; background:var(--azul); color:#fff; }
@@ -382,7 +386,7 @@ $('formLogin').onsubmit = async ev => {
   $('bLogin').disabled = false;
 };
 function cerrarSesion(msg) {
-  quitarVisor();
+  quitarVisor(); BAJANDO = false;
   guardarToken(null); guardarPestana(null); D = null; $('bLogin').disabled = false;
   $('app').classList.add('oculto'); $('login').classList.remove('oculto');
   if (msg) aviso('avLogin', msg);
@@ -500,14 +504,18 @@ async function enviar(p, hoja, boton, cancelar, av, id, datos) {
   }
   OCUPADO = false; $(boton).disabled = $(cancelar).disabled = false;
 }
-window.addEventListener('beforeunload', e => { if (OCUPADO) e.preventDefault(); });
+window.addEventListener('beforeunload', e => { if (OCUPADO || BAJANDO) e.preventDefault(); });
 function listaArchivos(hoja, r) {
-  return r.archivos.map((a, i) => '<button class="enlace" title="Ver" onclick="ver(\'' + hoja + '\',\'' + esc(r.id) + '\',' + i + ')">' + esc(a.nombre) + '</button>').join('');
+  return r.archivos.map((a, i) => '<div class="archivo"><button class="enlace" title="Ver" onclick="ver(\'' + hoja + '\',\'' + esc(r.id) + '\',' + i + ')">' + esc(a.nombre) + '</button>' +
+    (r.archivos.length > 1 ? '<button class="btn sec" title="Descargar solo este archivo" aria-label="Descargar ' + esc(a.nombre) + '" onclick="bajar(\'' + hoja + '\',\'' + esc(r.id) + '\',this,\'' + esc(a.id) + '\')">⬇</button>' : '') + '</div>').join('');
 }
 function botonBajar(hoja, r) {
   const n = r.archivos.length;
   return '<button class="btn chico" onclick="ver(\'' + hoja + '\',\'' + esc(r.id) + '\',0)">Ver</button> ' +
     '<button class="btn sec chico" onclick="bajarTodo(\'' + hoja + '\',\'' + esc(r.id) + '\',this)">' + (n > 1 ? 'Descargar los ' + n : 'Descargar') + '</button> ';
+}
+function botonTodas(hoja, l) {
+  return l.length > 1 ? '<button class="btn chico" onclick="bajarLista(\'' + hoja + '\',this)">⬇ Descargar ' + (hoja === 'Consignas' ? 'todas las entregas' : 'todos los trabajos') + ' (' + l.length + ')</button><span>Baja en un ZIP lo que muestra esta lista.</span>' : '';
 }
 function modoConsigna(c) {
   EDC = c ? c.id : null; limpiarAviso('avConsigna');
@@ -536,7 +544,7 @@ async function cargarConsignas() {
   try {
     const l = await api('listarConsignas', token, { entrega: $('fcEntrega').value, anio: $('fcAnio').value, materia: $('fcMateria').value, tipo: $('fcTipo').value });
     CONS = l;
-    $('listaConsignas').innerHTML = l.length ? '<table><tr><th>Fecha</th><th>Tipo</th><th>Entrega</th><th>Curso</th><th>Materia</th><th>Archivo</th><th>Obs.</th><th>Subió</th><th></th></tr>' +
+    $('listaConsignas').innerHTML = l.length ? (l.length > 1 ? '<div class="todas">' + botonTodas('Consignas', l) + '</div>' : '') + '<table><tr><th>Fecha</th><th>Tipo</th><th>Entrega</th><th>Curso</th><th>Materia</th><th>Archivo</th><th>Obs.</th><th>Subió</th><th></th></tr>' +
       l.map(c => '<tr><td>' + esc(c.fecha) + '</td><td>' + esc(c.tipo) + '</td><td class="centro">' + esc(c.entrega) + '</td><td>' + esc(c.anio) +
         '</td><td>' + esc(c.materia) + '</td><td>' + listaArchivos('Consignas', c) + '</td><td>' + esc(c.obs) + '</td><td>' + esc(c.email) + '</td><td><div class="acciones">' +
         botonBajar('Consignas', c) +
@@ -558,7 +566,7 @@ async function cargarTrabajos() {
     const l = await api('listarTrabajos', token, { sede: $('ftSede').value, entrega: $('ftEntrega').value, anio: $('ftAnio').value, materia: $('ftMateria').value, correccion: $('ftCorreccion').value, periodo: $('ftPeriodo').value, alumno: $('ftAlumno').value });
     TRAB = l;
     const faltan = l.filter(t => !t.corregido).length;
-    $('listaTrabajos').innerHTML = l.length ? '<div class="cargando">' + l.length + (l.length === 1 ? ' trabajo' : ' trabajos') + ' · ' + faltan + ' sin corregir</div>' +
+    $('listaTrabajos').innerHTML = l.length ? '<div class="todas">' + l.length + (l.length === 1 ? ' trabajo' : ' trabajos') + ' · ' + faltan + ' sin corregir ' + botonTodas('Trabajos', l) + '</div>' +
       '<table><tr><th>Fecha</th><th>Sede</th><th>Entrega</th><th>Curso</th><th>Materia</th><th>Alumno/a</th><th>Estado</th><th>Corrección</th><th>Subió</th><th></th></tr>' +
       l.map(t => '<tr><td>' + esc(t.fecha) + '</td><td>' + esc(t.sede) + (t.periodo === 'Especial' ? '<div class="leyenda" style="margin-top:2px">Período Especial</div>' : '') + '</td><td class="centro">' + esc(t.entrega) + '</td><td>' + esc(t.anio) +
         '</td><td>' + esc(t.materia) + '</td><td>' + esc(t.alumno) + (t.archivos.length > 1 ? '<div style="font-size:12px;min-width:170px">' + listaArchivos('Trabajos', t) + '</div>' : '') + '</td><td class="' + (t.estado === 'Tarde' ? 'tarde' : t.estado === 'A tiempo' ? 'ok' : '') + '">' + esc(t.estado) +
@@ -606,7 +614,70 @@ async function guardarCorreccion() {
 // ---------- descargar / eliminar
 async function bajarTodo(hoja, id, btn) {
   const r = (hoja === 'Consignas' ? CONS : TRAB).find(x => x.id === id);
-  for (const a of r.archivos) if (!await bajar(hoja, id, btn, a.id)) return;
+  if (r.archivos.length === 1) return bajar(hoja, id, btn, r.archivos[0].id);
+  const nombre = hoja === 'Consignas' ? 'Entrega ' + r.entrega + ' - ' + r.anio + ' ' + r.materia : r.alumno + ' - Entrega ' + r.entrega + ' - ' + r.materia;
+  return bajarZip(btn, nombre, r.archivos.map(a => ({ hoja, id, fileId: a.id, ruta: [a.nombre] })));
+}
+/** Baja juntas todas las de la lista (respeta la búsqueda), ordenadas en carpetas. */
+function bajarLista(hoja, btn) {
+  const items = [];
+  (hoja === 'Consignas' ? CONS : TRAB).forEach(r => r.archivos.forEach(a => items.push({ hoja, id: r.id, fileId: a.id,
+    ruta: hoja === 'Consignas' ? [r.tipo === 'Regular' ? 'Entrega ' + r.entrega : 'Entregas ' + r.tipo + 's', r.anio + ' ' + r.materia, a.nombre]
+      : [r.sede, r.anio + ' ' + r.materia, 'Entrega ' + r.entrega, a.nombre] })));
+  return bajarZip(btn, hoja === 'Consignas' ? 'Entregas' : 'Trabajos de alumnos', items);
+}
+let BAJANDO = false;
+async function bajarZip(btn, titulo, items) {
+  if (BAJANDO) return alert('Ya hay una descarga en curso. Esperá a que termine.');
+  BAJANDO = true; btn.disabled = true;
+  const txt = btn.textContent, fallaron = [], TOPE = 1.5 * 1024 ** 3, limpio = s => s.replace(/[\\/:*?"<>|\x00-\x1f]+/g, ' ').trim();
+  let zip = nuevoZip(), parte = 1;
+  const cerrar = ultima => { if (zip.cantidad) guardarBlob(limpio(titulo) + (parte > 1 || !ultima ? ' - parte ' + parte : '') + '.zip', zip.terminar()); parte++; zip = nuevoZip(); };
+  try {
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i], van = 'Bajando ' + (i + 1) + ' de ' + items.length;
+      btn.textContent = van + '…';
+      try {
+        const f = await traer(it.hoja, it.id, it.fileId, 'bajar', pct => { btn.textContent = van + ' (' + pct + '%)…'; });
+        if (zip.cantidad && zip.tam + f.blob.size > TOPE) cerrar(false); // muy pesado: sigue en otro ZIP
+        await zip.agregar(it.ruta.map(limpio), f.blob);
+      } catch (e) { fallaron.push(it.ruta[it.ruta.length - 1] + ': ' + e.message); }
+    }
+    cerrar(true);
+  } catch (e) { fallaron.push(e.message); }
+  BAJANDO = false; btn.disabled = false; btn.textContent = txt;
+  if (fallaron.length) alert('No se pudieron bajar ' + fallaron.length + ' de ' + items.length + ' archivos:\n' + fallaron.slice(0, 10).join('\n'));
+}
+/** Arma un ZIP sin comprimir (los PDF, fotos y videos ya vienen comprimidos). */
+let CRC = null;
+async function crc32(blob) {
+  if (!CRC) { CRC = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; CRC[n] = c; } }
+  let c = 0xFFFFFFFF;
+  for (let p = 0; p < blob.size; p += 8388608) {
+    const b = new Uint8Array(await blob.slice(p, p + 8388608).arrayBuffer());
+    for (let i = 0; i < b.length; i++) c = CRC[(c ^ b[i]) & 255] ^ (c >>> 8);
+  }
+  return (c ^ 0xFFFFFFFF) >>> 0;
+}
+function nuevoZip() {
+  const partes = [], indice = [], usados = new Set(), d = new Date();
+  const hora = d.getHours() << 11 | d.getMinutes() << 5 | d.getSeconds() >> 1, dia = (d.getFullYear() - 1980) << 9 | (d.getMonth() + 1) << 5 | d.getDate();
+  const bytes = l => { const v = new DataView(new ArrayBuffer(l.reduce((s, x) => s + x[1], 0))); let p = 0; l.forEach(x => { x[1] === 4 ? v.setUint32(p, x[0], true) : v.setUint16(p, x[0], true); p += x[1]; }); return v.buffer; };
+  return { cantidad: 0, tam: 0,
+    async agregar(ruta, blob) {
+      let nombre = ruta.join('/');
+      for (let n = 2; usados.has(nombre.toLowerCase()); n++) nombre = ruta.join('/').replace(/(\.[^./]*)?$/, ' (' + n + ')$1'); // fotos con el mismo nombre
+      usados.add(nombre.toLowerCase());
+      const crc = await crc32(blob), nom = new TextEncoder().encode(nombre), t = blob.size;
+      const comun = [[20, 2], [0x0800, 2], [0, 2], [hora, 2], [dia, 2], [crc, 4], [t, 4], [t, 4], [nom.length, 2], [0, 2]]; // 0x0800: nombres con tildes
+      indice.push(bytes([[0x02014b50, 4], [20, 2], ...comun, [0, 2], [0, 2], [0, 2], [0, 4], [this.tam, 4]]), nom);
+      partes.push(bytes([[0x04034b50, 4], ...comun]), nom, blob);
+      this.tam += 30 + nom.length + t; this.cantidad++;
+    },
+    terminar() {
+      const largo = indice.reduce((s, x) => s + x.byteLength, 0), n = this.cantidad;
+      return new Blob([...partes, ...indice, bytes([[0x06054b50, 4], [0, 2], [0, 2], [n, 2], [n, 2], [largo, 4], [this.tam, 4], [0, 2]])], { type: 'application/zip' });
+    } };
 }
 const aBytes = b64 => Uint8Array.from(atob(b64), c => c.charCodeAt(0));
 /** Trae el archivo, de a partes si es grande. `avance` recibe el porcentaje; si devuelve false, se corta. */

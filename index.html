@@ -253,7 +253,7 @@
 
 <script>
 let token = null, D = null, ADM = null, TRAB = [], CONS = [], EDC = null, EDT = null, OCUPADO = false, CORR = null, EDITA = null;
-const MAX_MB = 25, MAX_ARCHIVOS = 20;
+const PARTE = 4 * 1024 * 1024, MAX_ARCHIVOS = 20; // PARTE debe ser múltiplo de 256 KB (lo exige Google)
 const NOMBRE_ROL = { ADMINISTRADOR:'Administrador', DIRECTIVO:'Directivo', DISCIPLINAR:'Profesor disciplinar', COORDINADOR:'Coordinador de sede', AREAL:'Docente areal' };
 
 // ---------- utilidades
@@ -308,12 +308,35 @@ function enlazarAnioMateria(selAnio, selMateria, conTodos) {
   const actualizar = () => opciones(selMateria, materiasDe($(selAnio).value), conTodos, 'Todas');
   $(selAnio).onchange = actualizar; actualizar();
 }
-function leerArchivo(f) {
+/** Hasta 4 MB el archivo va entero; si pesa más, se sube antes por partes y acá viaja solo el número de subida. */
+async function leerArchivo(f, avance) {
+  const a = { nombre: f.name, mime: f.type || 'application/octet-stream' };
+  if (f.size <= PARTE) a.base64 = await aBase64(f); else a.subida = await subirPorPartes(f, a, avance);
+  return a;
+}
+async function subirPorPartes(f, a, avance) {
+  const s = (await api('iniciarSubida', token, { ...a, tam: f.size })).subida;
+  let desde = 0, fallos = 0;
+  while (desde < f.size) {
+    if (avance) avance(Math.floor(desde / f.size * 100));
+    const antes = desde, parte = await aBase64(f.slice(desde, desde + PARTE));
+    try { desde = (await api('subirParte', token, s, desde, parte)).recibido; }
+    catch (e) {
+      if (/espacio|venció/.test(e.message) || fallos >= 6) throw e;
+      if (avance) avance(Math.floor(desde / f.size * 100), true);
+      await new Promise(r => setTimeout(r, 2000 * (fallos + 1)));
+      try { desde = (await api('subirParte', token, s, desde, '')).recibido; } catch (x) {} // ¿hasta dónde llegó?
+    }
+    if (desde > antes) fallos = 0; else if (++fallos > 6) throw new Error('La conexión está muy inestable. Intentá de nuevo más tarde.');
+  }
+  return s;
+}
+function aBase64(f) {
   return new Promise((ok, mal) => {
     if (!f) return mal(new Error('Elegí un archivo.'));
-    if (f.size > MAX_MB * 1024 * 1024) return mal(new Error('El archivo supera los ' + MAX_MB + ' MB.'));
+
     const r = new FileReader();
-    r.onload = () => ok({ nombre: f.name, mime: f.type || 'application/octet-stream', base64: String(r.result).split(',')[1] });
+    r.onload = () => ok(String(r.result).split(',')[1] || '');
     r.onerror = () => mal(new Error('No se pudo leer el archivo.'));
     r.readAsDataURL(f);
   });
@@ -425,16 +448,18 @@ async function enviar(p, hoja, boton, cancelar, av, id, datos) {
   limpiarAviso(av);
   try {
     if (!id && !files.length) throw new Error('Elegí al menos un archivo.');
-    const grande = files.find(f => f.size > MAX_MB * 1024 * 1024);
-    if (grande) throw new Error('"' + grande.name + '" supera los ' + MAX_MB + ' MB. No se subió nada.');
+    const vacio = files.find(f => !f.size);
+    if (vacio) throw new Error('"' + vacio.name + '" está vacío. No se subió nada.');
+    if (!consigna && !datos.alumno.trim()) throw new Error('Escribí el nombre del alumno.');
     if (casillas.length + files.length > MAX_ARCHIVOS) throw new Error('Se pueden tener hasta ' + MAX_ARCHIVOS + ' archivos juntos.');
     if (id && quitar.length === casillas.length && !files.length) throw new Error('Tiene que quedar al menos un archivo. Para borrar todo, usá Eliminar.');
     OCUPADO = true; $(boton).disabled = $(cancelar).disabled = true;
-    const progreso = () => aviso(av, 'Subiendo' + (files.length > 1 ? ' archivo ' + (hechos + 1) + ' de ' + files.length : '') + '… No cierres la página.', 'exito');
+    const progreso = (pct, corte) => aviso(av, (corte ? 'Se cortó la conexión, reintentando' : 'Subiendo') + (files.length > 1 ? ' archivo ' + (hechos + 1) + ' de ' + files.length : '') +
+      (pct >= 0 ? ' (' + pct + '%)' : '') + '… No cierres la página.', 'exito');
     let r;
     if (id) { aviso(av, 'Guardando…', 'exito'); r = await api(consigna ? 'editarConsigna' : 'editarTrabajo', token, id, datos); reg = id; }
-    else { progreso(); r = await api(consigna ? 'subirConsigna' : 'subirTrabajo', token, { ...datos, archivo: await leerArchivo(files[0]) }); reg = r.id; hechos = 1; }
-    while (hechos < files.length) { progreso(); r = await api('agregarArchivo', token, hoja, reg, await leerArchivo(files[hechos])); hechos++; }
+    else { progreso(); r = await api(consigna ? 'subirConsigna' : 'subirTrabajo', token, { ...datos, archivo: await leerArchivo(files[0], progreso) }); reg = r.id; hechos = 1; }
+    while (hechos < files.length) { progreso(); r = await api('agregarArchivo', token, hoja, reg, await leerArchivo(files[hechos], progreso)); hechos++; }
     for (const q of quitar) await api('quitarArchivo', token, hoja, reg, q);
     modo(null);
     aviso(av, (id ? 'Cambios guardados' : (consigna ? 'Entrega subida' : 'Trabajo subido') + (files.length > 1 ? ' con ' + files.length + ' archivos' : '')) +
@@ -542,7 +567,7 @@ async function guardarCorreccion() {
   const id = CORR;
   limpiarAviso('avCorregir'); $('bCorregir').disabled = true;
   try {
-    const archivo = $('kArchivo').files[0] ? await leerArchivo($('kArchivo').files[0]) : null;
+    const archivo = $('kArchivo').files[0] ? await leerArchivo($('kArchivo').files[0], pct => aviso('avCorregir', 'Subiendo el archivo (' + pct + '%)… No cierres la página.', 'exito')) : null;
     aviso('avCorregir', 'Guardando…', 'exito');
     await api('corregirTrabajo', token, id, { nota: $('kNota').value, comentario: $('kComentario').value, archivo });
     if (CORR === id) cerrarCorreccion();
@@ -561,9 +586,15 @@ async function bajar(hoja, id, btn, fileId) {
   let bien = false;
   btn.disabled = true; const txt = btn.textContent; btn.textContent = 'Bajando…';
   try {
-    const f = await api('descargar', token, hoja, id, fileId || '');
-    const bytes = Uint8Array.from(atob(f.base64), c => c.charCodeAt(0));
-    const url = URL.createObjectURL(new Blob([bytes], { type: f.mime }));
+    const partes = []; let f, van = 0, fallos = 0;
+    do {
+      try { f = await api('descargar', token, hoja, id, fileId || '', van); }
+      catch (e) { if (!van || ++fallos > 5) throw e; await new Promise(r => setTimeout(r, 2000 * fallos)); continue; }
+      const bytes = Uint8Array.from(atob(f.base64), c => c.charCodeAt(0));
+      partes.push(bytes); van += bytes.length; fallos = 0;
+      if (van < f.tam) btn.textContent = 'Bajando ' + Math.floor(van / f.tam * 100) + '%…';
+    } while (van < f.tam);
+    const url = URL.createObjectURL(new Blob(partes, { type: f.mime }));
     const a = document.createElement('a'); a.href = url; a.download = f.nombre; document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 5000);
     bien = true;
